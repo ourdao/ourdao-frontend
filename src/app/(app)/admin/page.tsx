@@ -807,7 +807,15 @@ function ActivityTab() {
 
 export type QuarantineDateRange = 'all' | '24h' | '7d' | '30d'
 
+export interface QuarantineFilterPreset {
+  id: string
+  name: string
+  severity: QuarantineSeverity
+  dateRange: QuarantineDateRange
+}
+
 const QUARANTINE_PAGE_SIZE = 10
+const MAX_FILTER_PRESETS = 3
 
 const DATE_RANGE_MS: Record<Exclude<QuarantineDateRange, 'all'>, number> = {
   '24h': 24 * 60 * 60 * 1000,
@@ -835,6 +843,10 @@ function QuarantinedEventsTab() {
   const [severityFilter, setSeverityFilter] = useState<QuarantineSeverity>('all')
   const [dateRangeFilter, setDateRangeFilter] = useState<QuarantineDateRange>('all')
   const [page, setPage] = useState(1)
+  const [presets, setPresets] = useState<QuarantineFilterPreset[]>([])
+  const [newPresetName, setNewPresetName] = useState('')
+  const [editingPresetId, setEditingPresetId] = useState<string | null>(null)
+  const [editingPresetName, setEditingPresetName] = useState('')
 
   const filteredEvents = failedEvents.filter((ev) => {
     if (severityFilter !== 'all' && getQuarantineSeverity(ev) !== severityFilter) {
@@ -877,6 +889,51 @@ function QuarantinedEventsTab() {
   const handleDateRangeChange = (next: QuarantineDateRange) => {
     setDateRangeFilter(next)
     setPage(1)
+  }
+
+  const saveCurrentPreset = () => {
+    if (presets.length >= MAX_FILTER_PRESETS) return
+    const name = newPresetName.trim() || `Preset ${presets.length + 1}`
+    setPresets((prev) => [
+      ...prev,
+      {
+        id: `${Date.now()}-${prev.length}`,
+        name,
+        severity: severityFilter,
+        dateRange: dateRangeFilter,
+      },
+    ])
+    setNewPresetName('')
+  }
+
+  const applyPreset = (preset: QuarantineFilterPreset) => {
+    setSeverityFilter(preset.severity)
+    setDateRangeFilter(preset.dateRange)
+    setPage(1)
+  }
+
+  const startRenamePreset = (preset: QuarantineFilterPreset) => {
+    setEditingPresetId(preset.id)
+    setEditingPresetName(preset.name)
+  }
+
+  const commitRenamePreset = (id: string) => {
+    const trimmed = editingPresetName.trim()
+    if (trimmed) {
+      setPresets((prev) =>
+        prev.map((preset) => (preset.id === id ? { ...preset, name: trimmed } : preset))
+      )
+    }
+    setEditingPresetId(null)
+    setEditingPresetName('')
+  }
+
+  const deletePreset = (id: string) => {
+    setPresets((prev) => prev.filter((preset) => preset.id !== id))
+    if (editingPresetId === id) {
+      setEditingPresetId(null)
+      setEditingPresetName('')
+    }
   }
 
   const submitBatch = async (event: FormEvent) => {
@@ -932,6 +989,104 @@ function QuarantinedEventsTab() {
               <option value="30d">Last 30d</option>
             </select>
           </label>
+        </div>
+      </div>
+
+      <div className="border-border bg-muted/20 flex flex-wrap items-center justify-between gap-3 border-b px-6 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {presets.length === 0 ? (
+            <span className="text-xs text-muted-foreground">
+              No saved filter presets (up to {MAX_FILTER_PRESETS}).
+            </span>
+          ) : (
+            presets.map((preset) => {
+              const isActive =
+                preset.severity === severityFilter && preset.dateRange === dateRangeFilter
+              const isEditing = editingPresetId === preset.id
+              return (
+                <div
+                  key={preset.id}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${
+                    isActive
+                      ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-950/40 dark:text-blue-300'
+                      : 'border-border bg-background text-foreground'
+                  }`}
+                >
+                  {isEditing ? (
+                    <>
+                      <input
+                        type="text"
+                        aria-label="Rename preset"
+                        value={editingPresetName}
+                        onChange={(e) => setEditingPresetName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            commitRenamePreset(preset.id)
+                          }
+                        }}
+                        className="w-24 rounded border border-input bg-background px-1.5 py-0.5 text-xs text-foreground"
+                      />
+                      <button
+                        type="button"
+                        aria-label="Save preset name"
+                        onClick={() => commitRenamePreset(preset.id)}
+                        className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      >
+                        Save
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => applyPreset(preset)}
+                        className="font-medium hover:underline"
+                      >
+                        {preset.name}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Rename preset ${preset.name}`}
+                        onClick={() => startRenamePreset(preset)}
+                        className="ml-1 text-muted-foreground hover:text-foreground"
+                        title="Rename preset"
+                      >
+                        ✎
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Delete preset ${preset.name}`}
+                    onClick={() => deletePreset(preset.id)}
+                    className="ml-0.5 text-muted-foreground hover:text-red-600 dark:hover:text-red-400"
+                    title="Delete preset"
+                  >
+                    ×
+                  </button>
+                </div>
+              )
+            })
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            aria-label="Filter preset name"
+            placeholder="Preset name"
+            value={newPresetName}
+            onChange={(e) => setNewPresetName(e.target.value)}
+            className="rounded border border-input bg-background px-2.5 py-1 text-xs text-foreground"
+          />
+          <button
+            type="button"
+            disabled={presets.length >= MAX_FILTER_PRESETS}
+            onClick={saveCurrentPreset}
+            className="rounded border border-border bg-muted px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted/80 disabled:opacity-50"
+          >
+            Save current filter
+          </button>
         </div>
       </div>
 
