@@ -306,13 +306,14 @@ describe('AdminPage', () => {
 
   // ── quarantined event actions (#637, #638, #639) ────────────────────────
   describe('quarantined events', () => {
-    const event = (id: number) => ({
+    const event = (id: number, overrides: Record<string, unknown> = {}) => ({
       id,
       ledger: 42,
       symbol: 'loan_req',
       error: 'handler failed',
       retry_count: 1,
       created_at: '2026-01-01T00:00:00Z',
+      ...overrides,
     })
 
     beforeEach(() => {
@@ -400,6 +401,29 @@ describe('AdminPage', () => {
 
       await waitFor(() => expect(window.confirm).toHaveBeenCalledTimes(1))
       expect(mockBatchResolveFailedEvents).not.toHaveBeenCalled()
+    })
+
+    it('preserves severity filter across pagination (#703)', async () => {
+      const highEvents = Array.from({ length: 12 }, (_, idx) =>
+        event(idx + 1, { retry_count: 6, symbol: `high_ev_${idx + 1}` })
+      )
+      const lowEvent = event(99, { retry_count: 0, symbol: 'low_ev_99' })
+      mockGetFailedEvents.mockResolvedValue([...highEvents, lowEvent])
+      await openQuarantineTab()
+
+      const severitySelect = screen.getByLabelText('Filter by severity') as HTMLSelectElement
+      fireEvent.change(severitySelect, { target: { value: 'high' } })
+
+      expect(severitySelect.value).toBe('high')
+      expect(screen.queryByText('low_ev_99')).not.toBeInTheDocument()
+      expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+      expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+      expect(severitySelect.value).toBe('high')
+      expect(screen.getByText('high_ev_11')).toBeInTheDocument()
+      expect(screen.queryByText('low_ev_99')).not.toBeInTheDocument()
     })
   })
 })
