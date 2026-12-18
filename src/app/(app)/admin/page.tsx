@@ -27,7 +27,12 @@ import {
   useReEvaluateFailedEvent,
   useBatchResolveFailedEvents,
 } from '@/hooks/dao/failed-events'
-import type { BackendFailedEvent, FailedEventResolution } from '@/lib/backend'
+import type { FailedEventResolution } from '@/lib/backend'
+import {
+  QuarantineEventRow,
+  getQuarantineSeverity,
+  type QuarantineSeverity,
+} from '@/components/QuarantineEventRow'
 import { AddressLink } from '@/components/AddressLink'
 import { LoadError } from '@/components/LoadError'
 import { useAnnounceLoad } from '@/lib/useAnnounceLoad'
@@ -800,7 +805,6 @@ function ActivityTab() {
   )
 }
 
-export type QuarantineSeverity = 'all' | 'high' | 'medium' | 'low'
 export type QuarantineDateRange = 'all' | '24h' | '7d' | '30d'
 
 const QUARANTINE_PAGE_SIZE = 10
@@ -809,13 +813,6 @@ const DATE_RANGE_MS: Record<Exclude<QuarantineDateRange, 'all'>, number> = {
   '24h': 24 * 60 * 60 * 1000,
   '7d': 7 * 24 * 60 * 60 * 1000,
   '30d': 30 * 24 * 60 * 60 * 1000,
-}
-
-function getQuarantineSeverity(ev: BackendFailedEvent): Exclude<QuarantineSeverity, 'all'> {
-  const retries = ev.retry_count ?? 0
-  if (retries >= 5) return 'high'
-  if (retries >= 2) return 'medium'
-  return 'low'
 }
 
 function QuarantinedEventsTab() {
@@ -1019,67 +1016,19 @@ function QuarantinedEventsTab() {
             No quarantined events found. All handlers operating cleanly.
           </div>
         )}
-        {paginatedEvents.map((ev) => {
-          const numericId = Number(ev.id)
-          const canSelect = Number.isInteger(numericId) && numericId > 0
-          const severity = getQuarantineSeverity(ev)
-          const stillFailing =
-            reEvaluateResult?.eventId === ev.id && reEvaluateResult.status === 'still_failing'
-          return (
-            <div key={ev.id} className="flex flex-col gap-2 px-6 py-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center space-x-3">
-                  {canSelect && (
-                    <input
-                      type="checkbox"
-                      aria-label={`Select event ${ev.id}`}
-                      checked={selectedIds.includes(numericId)}
-                      onChange={() => toggleOne(numericId)}
-                    />
-                  )}
-                  <span className="rounded bg-red-100 px-2 py-1 font-mono text-xs text-red-700 dark:bg-red-900/30 dark:text-red-300">
-                    {ev.symbol}
-                  </span>
-                  <span
-                    className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${
-                      severity === 'high'
-                        ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
-                        : severity === 'medium'
-                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-                          : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
-                    }`}
-                  >
-                    {severity}
-                  </span>
-                  <span className="text-foreground text-sm font-medium">Ledger #{ev.ledger}</span>
-                  {ev.retry_count !== undefined && (
-                    <span className="text-muted-foreground text-xs">Retries: {ev.retry_count}</span>
-                  )}
-                  {stillFailing && (
-                    <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-                      Still failing
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-muted-foreground text-xs">{formatDate(ev.created_at)}</span>
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    aria-label={`Re-evaluate event ${ev.id}`}
-                    onClick={() => void reEvaluate(ev.id)}
-                    className="rounded border border-border bg-muted px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted/80 disabled:opacity-50"
-                  >
-                    Re-evaluate
-                  </button>
-                </div>
-              </div>
-              <div className="mt-1 rounded bg-red-50 p-2 font-mono text-xs text-red-600 dark:bg-red-950/20 dark:text-red-400">
-                {ev.error}
-              </div>
-            </div>
-          )
-        })}
+        {paginatedEvents.map((ev) => (
+          <QuarantineEventRow
+            key={ev.id}
+            event={ev}
+            selected={selectedIds.includes(Number(ev.id))}
+            isBusy={isBusy}
+            stillFailing={
+              reEvaluateResult?.eventId === ev.id && reEvaluateResult.status === 'still_failing'
+            }
+            onToggleSelect={toggleOne}
+            onReEvaluate={(id) => void reEvaluate(id)}
+          />
+        ))}
       </div>
 
       {!isLoading && !isError && totalPages > 1 && (
