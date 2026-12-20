@@ -46,6 +46,7 @@ import {
 } from '@/components/ui/dialog'
 import { useNow } from '@/hooks/useNow'
 import { formatToken, formatDate, calculatePercentage, parseToken } from '@/lib/utils'
+import { validatePositiveAmount } from '@/lib/loan-amount-validation'
 import { AddressLink } from '@/components/AddressLink'
 import {
   BASIS_POINTS,
@@ -173,20 +174,12 @@ export default function LoanDetailsPage() {
   }
 
   const handleRepayment = async () => {
-    const trimmed = repayAmount.trim()
-    if (!trimmed) {
-      setRepayError('Enter an amount')
+    const validation = validatePositiveAmount(repayAmount)
+    if (!validation.valid) {
+      setRepayError(validation.error)
       return
     }
-    if (isNaN(Number(trimmed))) {
-      setRepayError('Enter a valid number')
-      return
-    }
-    const parsed = parseToken(trimmed)
-    if (parsed <= BigInt(0)) {
-      setRepayError('Amount must be greater than zero')
-      return
-    }
+    const parsed = validation.amount
     if (parsed > outstanding) {
       setRepayError(`Amount exceeds outstanding balance of ${formatToken(outstanding)}`)
       return
