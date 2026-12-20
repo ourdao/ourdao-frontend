@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
+import { Badge, getStatusBadgeClasses } from '@/components/ui/badge'
 import Link from 'next/link'
 import {
   ClockIcon,
@@ -287,34 +287,6 @@ export default function LoanDetailsPage() {
     }
   }
 
-  const getStatusColor = (status: number) => {
-    switch (status) {
-      case 1:
-        return 'text-yellow-600 bg-yellow-50 border-yellow-200 dark:text-yellow-400 dark:bg-yellow-950/30 dark:border-yellow-900'
-      case 2:
-        return 'text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-950/30 dark:border-blue-900'
-      case 3:
-        return 'text-green-600 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-950/30 dark:border-green-900'
-      case 4:
-        return 'text-red-600 bg-red-50 border-red-200 dark:text-red-400 dark:bg-red-950/30 dark:border-red-900'
-      case 7:
-        return 'text-amber-700 bg-amber-50 border-amber-200 dark:text-amber-300 dark:bg-amber-950/30 dark:border-amber-900'
-      default:
-        return 'text-muted-foreground bg-muted border-border'
-    }
-  }
-
-  const loanStatusClass = (status: UILoan['status']) => {
-    switch (status) {
-      case 'Active':
-        return 'text-blue-700 bg-blue-50 border-blue-200 dark:text-blue-300 dark:bg-blue-950/30 dark:border-blue-900'
-      case 'Repaid':
-        return 'text-green-700 bg-green-50 border-green-200 dark:text-green-300 dark:bg-green-950/30 dark:border-green-900'
-      case 'Defaulted':
-        return 'text-red-700 bg-red-50 border-red-200 dark:text-red-300 dark:bg-red-950/30 dark:border-red-900'
-    }
-  }
-
   const canVote = () => {
     return (
       now !== null &&
@@ -424,7 +396,7 @@ export default function LoanDetailsPage() {
         title={`Loan Proposal #${proposal.id}`}
         actions={
           <div
-            className={`rounded-full border px-3 py-1 text-sm font-medium ${getStatusColor(proposal.status)}`}
+            className={`rounded-full border px-3 py-1 text-sm font-medium ${getStatusBadgeClasses(proposal.status)}`}
           >
             <div className="flex items-center space-x-1">
               {getStatusIcon(proposal.status)}
@@ -797,7 +769,7 @@ export default function LoanDetailsPage() {
                       <div className="flex items-center justify-between">
                         <span className="text-muted-foreground text-sm">Status</span>
                         <span
-                          className={`rounded-full border px-3 py-1 text-sm font-medium ${loanStatusClass(realLoan.status)}`}
+                          className={`rounded-full border px-3 py-1 text-sm font-medium ${getStatusBadgeClasses(realLoan.status)}`}
                         >
                           {realLoan.status}
                         </span>

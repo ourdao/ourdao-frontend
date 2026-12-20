@@ -23,6 +23,7 @@ import {
   useRawLoanPolicy,
 } from '@/hooks/useDAO'
 import { useAuditLog } from '@/hooks/dao/proposal-reads'
+import { getStatusBadgeClasses } from '@/components/ui/badge'
 import {
   useReEvaluateFailedEvent,
   useBatchResolveFailedEvents,
@@ -180,11 +181,9 @@ function OverviewTab({ stats }: { stats: ReturnType<typeof useDAOStats> }) {
   return (
     <div className="space-y-6">
       <div
-        className={`rounded-lg border p-6 ${
-          stats.isPaused
-            ? 'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30'
-            : 'border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/30'
-        }`}
+        className={`rounded-lg border p-6 ${getStatusBadgeClasses(
+          stats.isPaused ? 'paused' : 'healthy'
+        )}`}
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3">
@@ -1338,7 +1337,9 @@ function PendingPolicyUpdatePanel() {
                   <td className="px-6 py-2 font-mono text-foreground">
                     {formatPolicyValue(proposed)}
                     {changed && (
-                      <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 font-sans text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                      <span
+                        className={`ml-2 rounded border px-2 py-0.5 font-sans text-xs ${getStatusBadgeClasses('changed')}`}
+                      >
                         Changed
                       </span>
                     )}

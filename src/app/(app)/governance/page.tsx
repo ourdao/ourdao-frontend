@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { StatCard } from '@/components/ui/stat-card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
+import { Badge, getProposalStatusBadgeVariant, getStatusBadgeClasses } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Dialog,
@@ -44,26 +44,17 @@ import { LoadError } from '@/components/LoadError'
 import { useAnnounceLoad } from '@/lib/useAnnounceLoad'
 import { formatToken, formatThreshold } from '@/lib/utils'
 import { AddressLink } from '@/components/AddressLink'
-import {
-  PROPOSAL_STATUS_LABELS,
-  PROPOSAL_STATUS_AWAITING_FUNDS,
-  GOVERNANCE_PERIOD_FALLBACKS,
-} from '@/constants'
+import { PROPOSAL_STATUS_LABELS, GOVERNANCE_PERIOD_FALLBACKS } from '@/constants'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { ProposalText } from '@/components/ProposalText'
 import { useNow } from '@/hooks/useNow'
 
 function StatusBadge({ status }: { status: number }) {
-  const variant =
-    status === 3 || status === 5
-      ? 'default'
-      : status === 4
-        ? 'destructive'
-        : status === PROPOSAL_STATUS_AWAITING_FUNDS
-          ? 'outline'
-          : 'secondary'
   return (
-    <Badge variant={variant}>
+    <Badge
+      variant={getProposalStatusBadgeVariant(status)}
+      className={getStatusBadgeClasses(status)}
+    >
       {PROPOSAL_STATUS_LABELS[status as keyof typeof PROPOSAL_STATUS_LABELS]}
     </Badge>
   )

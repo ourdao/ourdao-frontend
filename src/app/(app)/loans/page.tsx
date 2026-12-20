@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { getStatusBadgeClasses } from '@/components/ui/badge'
 import Link from 'next/link'
 import {
   Banknote,
@@ -20,8 +21,6 @@ import {
   useVoting,
   useLoanProposals,
   useHasVoted,
-  useDAOStats,
-  useExpireProposal,
   type UILoanProposal,
 } from '@/hooks/useDAO'
 import { LoadError } from '@/components/LoadError'
@@ -47,23 +46,6 @@ function getStatusIcon(status: number) {
       return <XCircle className="h-5 w-5 text-red-500 dark:text-red-400" />
     default:
       return <Clock className="text-muted-foreground h-5 w-5" />
-  }
-}
-
-function getStatusColor(status: number) {
-  switch (status) {
-    case 1:
-      return 'text-yellow-600 bg-yellow-50 border-yellow-200 dark:text-yellow-400 dark:bg-yellow-950/30 dark:border-yellow-900'
-    case 2:
-      return 'text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-950/30 dark:border-blue-900'
-    case 3:
-      return 'text-green-600 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-950/30 dark:border-green-900'
-    case 4:
-      return 'text-red-600 bg-red-50 border-red-200 dark:text-red-400 dark:bg-red-950/30 dark:border-red-900'
-    case 7:
-      return 'text-amber-700 bg-amber-50 border-amber-200 dark:text-amber-300 dark:bg-amber-950/30 dark:border-amber-900'
-    default:
-      return 'text-muted-foreground bg-muted border-border'
   }
 }
 
@@ -138,7 +120,7 @@ function LoanProposalCard({
             </div>
           </div>
           <div
-            className={`rounded-full border px-3 py-1 text-sm font-medium ${getStatusColor(proposal.status)}`}
+            className={`rounded-full border px-3 py-1 text-sm font-medium ${getStatusBadgeClasses(proposal.status)}`}
           >
             {PROPOSAL_STATUS_LABELS[proposal.status as keyof typeof PROPOSAL_STATUS_LABELS] ||
               'Unknown'}
