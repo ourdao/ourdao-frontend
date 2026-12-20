@@ -65,7 +65,6 @@ export default function LoanDetailsPage() {
   const { activeMembers, isPaused, treasuryBalance, maxLoanToTreasuryRatio } = useDAOStats()
   const { voteOnProposal, isPending: isVoting } = useVoting()
   const { editLoanProposal, isPending: isEditing } = useEditLoanProposal()
-  const { cancelLoanProposal, isPending: isCancelling } = useCancelProposal()
   const { repayLoan, repayLoanPartial, isPending: isRepaying } = useLoanRepayment()
   const { markLoanDefaulted, isPending: isMarkingDefaulted } = useMarkLoanDefaulted()
   const { disburseApprovedLoan, isPending: isFunding } = useDisburseApprovedLoan()
@@ -217,7 +216,9 @@ export default function LoanDetailsPage() {
     refetchLoan()
   }
 
-  const handleCancelProposal = async () => {
+  // Standalone cancel button (no dialog) confirms with the browser; the
+  // dialog-based cancel below relies on the dialog itself as confirmation.
+  const handleCancelProposalWithConfirm = async () => {
     if (!window.confirm('Cancel this loan proposal? This cannot be undone.')) return
     try {
       await cancelLoanProposal(loanId)
@@ -676,7 +677,7 @@ export default function LoanDetailsPage() {
                 <CardContent>
                   <Button
                     variant="outline"
-                    onClick={handleCancelProposal}
+                    onClick={handleCancelProposalWithConfirm}
                     disabled={isCancelling || isPaused}
                     className="border-red-300 text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/30"
                   >
