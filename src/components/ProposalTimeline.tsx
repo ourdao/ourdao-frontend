@@ -123,7 +123,8 @@ export function ProposalTimeline({
                   <span
                     data-testid={milestone ? `timeline-marker-${milestone.milestone}` : undefined}
                     className={`absolute top-1 -left-[23px] flex h-4 w-4 items-center justify-center rounded-full ${
-                      milestone?.markerClass ?? 'bg-primary-100 text-primary-600 dark:bg-primary-900/30'
+                      milestone?.markerClass ??
+                      'bg-primary-100 text-primary-600 dark:bg-primary-900/30'
                     }`}
                   >
                     <span
@@ -143,7 +144,9 @@ export function ProposalTimeline({
                       </span>
                       <span className="text-muted-foreground text-xs">Ledger {ev.ledger}</span>
                     </div>
-                    <span className="text-muted-foreground text-xs">{formatDate(ev.created_at)}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {formatDate(ev.created_at)}
+                    </span>
                     {(() => {
                       const txUrl = ev.tx_hash ? getTransactionUrl(ev.tx_hash) : null
                       return txUrl ? (

@@ -126,7 +126,7 @@ describe('ProposalTimeline event rendering (#597)', () => {
     expect(container.querySelector('[data-testid^="timeline-marker-"]')).not.toBeNull()
   })
 
-  it('renders a proposal with only one of the two milestone events correctly (#740)', async () => {
+  it('renders a proposal with only one milestone event correctly (#740)', async () => {
     mockGetTreasuryTimeline.mockResolvedValue([
       { symbol: 'tre_wait', ledger: 50, tx_hash: null, created_at: '2026-01-02T00:00:00Z' },
     ])

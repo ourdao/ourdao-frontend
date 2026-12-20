@@ -183,7 +183,7 @@ describe('DashboardPage', () => {
     expect(mockGetVotingWeight).toHaveBeenCalledWith('GALICE')
     // The figure is labelled as the current balance, not the proposal snapshot (#741).
     expect(
-      screen.getByText('Current balance — an open proposal uses your snapshot weight'),
+      screen.getByText('Current balance — an open proposal uses your snapshot weight')
     ).toBeInTheDocument()
   })
 
