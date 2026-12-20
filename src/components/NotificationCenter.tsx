@@ -1,8 +1,12 @@
 'use client'
 
-import React, { useState } from 'react'
-import { useNotificationCenter } from '@/hooks/useNotificationCenter'
-import type { NotificationData, ActivityItem } from '@/lib/pushNotifications'
+import React, { useState, useEffect } from 'react'
+import { useAutoNotifications, useActivityFeed } from '@/hooks/useNotifications'
+import {
+  usePushNotifications,
+  type NotificationData,
+  type ActivityItem,
+} from '@/lib/pushNotifications'
 import { useIsMobile } from '@/lib/responsive'
 import { LoadError } from '@/components/LoadError'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
@@ -31,12 +35,14 @@ interface NotificationCenterProps {
 const NotificationCenter: React.FC<NotificationCenterProps> = ({ className = '' }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<'notifications' | 'activity'>('notifications')
+  const [filter, setFilter] = useState<'all' | 'unread'>('all')
 
   const isMobile = useIsMobile()
 
   const {
-    notificationsError,
-    refetchNotifications,
+    notifications,
+    isError: notificationsError,
+    refetch: refetchNotifications,
     unreadCount,
     markAsRead,
     markAllAsRead,
@@ -49,15 +55,19 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ className = '' 
     startListening,
     stopListening,
     isListening,
-    activities,
-    activityError,
-    refetchActivity,
-    supported,
-    permission,
-    filter,
-    setFilter,
-    filteredNotifications,
-  } = useNotificationCenter({ activityLimit: 50 })
+  } = useAutoNotifications()
+
+  const { activities, isError: activityError, refetch: refetchActivity } = useActivityFeed(50)
+  const { supported, permission } = usePushNotifications()
+
+  // Auto-start listening when component mounts
+  useEffect(() => {
+    if (!isListening && autoNotifyEnabled) {
+      startListening()
+    }
+  }, [isListening, autoNotifyEnabled, startListening])
+
+  const filteredNotifications = notifications.filter((notif) => filter === 'all' || !notif.read)
 
   const getActivityIcon = (type: ActivityItem['type']) => {
     const iconMap = {
