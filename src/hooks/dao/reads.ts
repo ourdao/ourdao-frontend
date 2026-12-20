@@ -19,7 +19,7 @@ import {
 } from '@/lib/dao-mappers'
 import type { UILoanPolicy, UILoanTerms } from '@/lib/dao-mappers'
 import { queryKeys } from '@/lib/query-keys'
-import { QUERY_REFRESH_INTERVAL_MS } from '@/constants'
+import { QUERY_REFRESH_INTERVAL_MS, SLOW_STATS_STALE_TIME_MS } from '@/constants'
 import { useStreamPolling } from '@/hooks/useLiveEvents'
 
 /**
@@ -361,6 +361,8 @@ export function useDAOStats(): ExtendedStats & { isLoading: boolean } {
   } = useQuery({
     queryKey: queryKeys.daoStats(),
     enabled: isContractConfigured(),
+    staleTime: SLOW_STATS_STALE_TIME_MS,
+    refetchOnWindowFocus: false,
     queryFn: async () => {
       const [totalMembers, activeMembers, threshold, treasury, policy, isPaused] =
         await Promise.all([
@@ -385,6 +387,8 @@ export function useDAOStats(): ExtendedStats & { isLoading: boolean } {
   } = useQuery({
     queryKey: queryKeys.daoStatsBackend(),
     enabled: backendConfigured,
+    staleTime: SLOW_STATS_STALE_TIME_MS,
+    refetchOnWindowFocus: false,
     queryFn: ({ signal }) => backend.getStats({ signal }),
     refetchInterval: backendConfigured ? QUERY_REFRESH_INTERVAL_MS : false,
     refetchIntervalInBackground: false,
@@ -541,9 +545,11 @@ export function useDaoSummary() {
   const { data, isLoading, isError } = useQuery({
     queryKey: queryKeys.daoSummary(),
     enabled,
+    staleTime: SLOW_STATS_STALE_TIME_MS,
+    refetchOnWindowFocus: false,
     queryFn: () => daoRead.getDaoSummary(),
-    // No explicit staleTime set: defaults to 0, matching useDAOStats' immediate invalidation.
-    // This ensures landing and dashboard stats refresh together when cache is invalidated.
+    // Aligned with useDAOStats: longer staleness window and no focus bursts,
+    // while explicit write invalidations still refresh immediately.
     refetchIntervalInBackground: false,
   })
   return { summary: data ?? null, isLoading, isError }

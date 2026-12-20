@@ -77,3 +77,10 @@ export const IPFS_GATEWAY_TIMEOUT_MS = 10_000
 /** Query freshness and polling are intentionally aligned with one policy. */
 export const QUERY_STALE_TIME_MS = 60_000
 export const QUERY_REFRESH_INTERVAL_MS = 60_000
+
+/**
+ * Longer staleness window for expensive/slow-changing aggregate DAO stats
+ * (e.g. multi-call on-chain protocol stats and indexer rollups). Explicit
+ * write invalidations still refresh immediately.
+ */
+export const SLOW_STATS_STALE_TIME_MS = 5 * 60_000
