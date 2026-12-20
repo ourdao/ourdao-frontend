@@ -33,6 +33,20 @@ function fillValidForm() {
   })
 }
 
+describe('LoanRequestForm error summary focus (#871)', () => {
+  it('moves focus to the error summary when validation fails', () => {
+    const onSubmit = vi.fn()
+    render(<LoanRequestForm onSubmit={onSubmit} />)
+    fireEvent.click(screen.getByRole('button', { name: /pick asset/i }))
+
+    fireEvent.click(screen.getByRole('button', { name: /create loan request/i }))
+
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Please enter a valid amount')
+    expect(document.activeElement).toBe(screen.getByRole('alert'))
+  })
+})
+
 describe('LoanRequestForm double-submit guard (#869, #877)', () => {
   it('calls onSubmit once when submit is triggered twice while the first is pending', () => {
     const onSubmit = vi.fn(() => new Promise<void>(() => {}))
