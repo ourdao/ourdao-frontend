@@ -7,7 +7,6 @@ import { ThemeProvider } from 'next-themes'
 import { WalletProvider } from '@/lib/wallet'
 import { QUERY_STALE_TIME_MS } from '@/constants'
 import { LiveAnnouncer } from '@/components/LiveAnnouncer'
-import { LiveEventsProvider } from '@/hooks/useLiveEvents'
 import { SkipLink } from '@/components/SkipLink'
 import { reportError } from '@/lib/error-reporting'
 import { logger } from '@/lib/logger'
@@ -43,51 +42,74 @@ function QueryLifecycleSync() {
   return null
 }
 
+export type ProviderWrapper = (children: React.ReactNode) => React.ReactElement
+
+/**
+ * Composes an ordered outer-to-inner array of provider wrappers around
+ * `children`, keeping the provider tree flat and easy to extend without
+ * creating unstable wrapper component identities across re-renders.
+ */
+export function composeProviders(
+  wrappers: readonly ProviderWrapper[],
+  children: React.ReactNode
+): React.ReactNode {
+  return wrappers.reduceRight<React.ReactNode>((acc, wrap) => wrap(acc), children)
+}
+
+const TOAST_OPTIONS = {
+  duration: 4000,
+  // Styled from the same semantic CSS custom properties as the
+  // rest of the app (globals.css), not hardcoded hex — these
+  // resolve correctly in both themes via the inherited `.dark`
+  // override, with no JS-side theme check and no hydration
+  // mismatch (#67).
+  style: {
+    background: 'var(--color-card)',
+    color: 'var(--color-card-foreground)',
+    border: '1px solid var(--color-border)',
+    borderRadius: '8px',
+  },
+  success: {
+    iconTheme: {
+      primary: 'var(--color-success)',
+      secondary: 'var(--color-success-foreground)',
+    },
+  },
+  error: {
+    iconTheme: {
+      primary: 'var(--color-destructive)',
+      secondary: 'var(--color-destructive-foreground)',
+    },
+  },
+} as const
+
 export function Providers({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
   const [queryClient] = useState(() => createQueryClient())
 
-  return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem nonce={nonce}>
-      <QueryClientProvider client={queryClient}>
-        <RpcConnectivityProvider onRecovered={() => void queryClient.invalidateQueries()}>
-          <QueryLifecycleSync />
-          <WalletProvider>
-            <SkipLink />
-            <LiveAnnouncer />
-            <Toaster
-              position="top-right"
-              toastOptions={{
-                duration: 4000,
-                // Styled from the same semantic CSS custom properties as the
-                // rest of the app (globals.css), not hardcoded hex — these
-                // resolve correctly in both themes via the inherited `.dark`
-                // override, with no JS-side theme check and no hydration
-                // mismatch (#67).
-                style: {
-                  background: 'var(--color-card)',
-                  color: 'var(--color-card-foreground)',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: '8px',
-                },
-                success: {
-                  iconTheme: {
-                    primary: 'var(--color-success)',
-                    secondary: 'var(--color-success-foreground)',
-                  },
-                },
-                error: {
-                  iconTheme: {
-                    primary: 'var(--color-destructive)',
-                    secondary: 'var(--color-destructive-foreground)',
-                  },
-                },
-              }}
-            />
-            {children}
-          </WalletProvider>
-        </RpcConnectivityProvider>
-      </QueryClientProvider>
-    </ThemeProvider>
+  const providers: ProviderWrapper[] = [
+    (inner) => (
+      <ThemeProvider attribute="class" defaultTheme="system" enableSystem nonce={nonce}>
+        {inner}
+      </ThemeProvider>
+    ),
+    (inner) => <QueryClientProvider client={queryClient}>{inner}</QueryClientProvider>,
+    (inner) => (
+      <RpcConnectivityProvider onRecovered={() => void queryClient.invalidateQueries()}>
+        <QueryLifecycleSync />
+        {inner}
+      </RpcConnectivityProvider>
+    ),
+    (inner) => <WalletProvider>{inner}</WalletProvider>,
+  ]
+
+  return composeProviders(
+    providers,
+    <>
+      <SkipLink />
+      <LiveAnnouncer />
+      <Toaster position="top-right" toastOptions={TOAST_OPTIONS} />
+      {children}
+    </>
   )
 }
 
