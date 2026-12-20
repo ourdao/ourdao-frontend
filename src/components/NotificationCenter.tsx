@@ -1,12 +1,8 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
-import { useAutoNotifications, useActivityFeed } from '@/hooks/useNotifications'
-import {
-  usePushNotifications,
-  type NotificationData,
-  type ActivityItem,
-} from '@/lib/pushNotifications'
+import React, { useState } from 'react'
+import { useNotificationCenter } from '@/hooks/useNotifications'
+import type { NotificationData, ActivityItem } from '@/lib/pushNotifications'
 import { useIsMobile } from '@/lib/responsive'
 import { LoadError } from '@/components/LoadError'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
@@ -35,15 +31,16 @@ interface NotificationCenterProps {
 const NotificationCenter: React.FC<NotificationCenterProps> = ({ className = '' }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<'notifications' | 'activity'>('notifications')
-  const [filter, setFilter] = useState<'all' | 'unread'>('all')
 
   const isMobile = useIsMobile()
 
   const {
-    notifications,
-    isError: notificationsError,
-    refetch: refetchNotifications,
+    filteredNotifications,
+    notificationsError,
+    refetchNotifications,
     unreadCount,
+    filter,
+    setFilter,
     markAsRead,
     markAllAsRead,
     removeNotification,
@@ -55,19 +52,12 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ className = '' 
     startListening,
     stopListening,
     isListening,
-  } = useAutoNotifications()
-
-  const { activities, isError: activityError, refetch: refetchActivity } = useActivityFeed(50)
-  const { supported, permission } = usePushNotifications()
-
-  // Auto-start listening when component mounts
-  useEffect(() => {
-    if (!isListening && autoNotifyEnabled) {
-      startListening()
-    }
-  }, [isListening, autoNotifyEnabled, startListening])
-
-  const filteredNotifications = notifications.filter((notif) => filter === 'all' || !notif.read)
+    activities,
+    activityError,
+    refetchActivity,
+    supported,
+    permission,
+  } = useNotificationCenter({ activityLimit: 50 })
 
   const getActivityIcon = (type: ActivityItem['type']) => {
     const iconMap = {

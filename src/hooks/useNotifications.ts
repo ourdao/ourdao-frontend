@@ -27,7 +27,11 @@ import {
 import { isBackendConfigured } from '@/lib/backend-config'
 import { serializePerAddress } from '@/lib/backend-auth'
 import { formatStellarAddress, isStellarAddress } from '@/lib/stellar'
-import type { ActivityItem, NotificationData } from '@/lib/pushNotifications'
+import {
+  usePushNotifications,
+  type ActivityItem,
+  type NotificationData,
+} from '@/lib/pushNotifications'
 import { EVENT_CATALOG } from '@/lib/dao-mappers'
 import { queryKeys } from '@/lib/query-keys'
 import { QUERY_REFRESH_INTERVAL_MS } from '@/constants'
@@ -283,4 +287,115 @@ export function useActivityFeed(limit: number = 50) {
   const addActivity = useCallback(() => {}, [])
 
   return { activities, addActivity, isError, refetch }
+}
+
+export type NotificationFilter = 'all' | 'unread'
+export type NotificationSortOrder = 'newest' | 'oldest'
+
+/**
+ * Pure filtering and deterministic timestamp sorting for notifications (#777).
+ * Does not mutate the input array so callers and tests stay predictable.
+ */
+export function filterAndSortNotifications(
+  notifications: readonly NotificationData[],
+  options: { filter?: NotificationFilter; sortOrder?: NotificationSortOrder } = {}
+): NotificationData[] {
+  const { filter = 'all', sortOrder = 'newest' } = options
+  const filtered =
+    filter === 'unread' ? notifications.filter((notif) => !notif.read) : [...notifications]
+
+  const direction = sortOrder === 'oldest' ? 1 : -1
+  return filtered.sort((a, b) => (a.timestamp.getTime() - b.timestamp.getTime()) * direction)
+}
+
+/**
+ * Pure deterministic timestamp sorting for activity feed items (#777).
+ */
+export function sortActivities(
+  activities: readonly ActivityItem[],
+  sortOrder: NotificationSortOrder = 'newest'
+): ActivityItem[] {
+  const direction = sortOrder === 'oldest' ? 1 : -1
+  return [...activities].sort((a, b) => (a.timestamp.getTime() - b.timestamp.getTime()) * direction)
+}
+
+/**
+ * Composed data/state hook for `NotificationCenter` (#777): owns fetching
+ * (notifications + activity feed + push capability), auto-listen lifecycle,
+ * and memoized filtering/sorting so the component stays focused on rendering.
+ */
+export function useNotificationCenter(options?: {
+  activityLimit?: number
+  initialFilter?: NotificationFilter
+  sortOrder?: NotificationSortOrder
+}) {
+  const { activityLimit = 50, initialFilter = 'all', sortOrder = 'newest' } = options ?? {}
+  const [filter, setFilter] = useState<NotificationFilter>(initialFilter)
+
+  const {
+    notifications,
+    isError: notificationsError,
+    refetch: refetchNotifications,
+    unreadCount,
+    markAsRead,
+    markAllAsRead,
+    removeNotification,
+    clearAllNotifications,
+    requestPermission,
+    enableAutoNotifications,
+    disableAutoNotifications,
+    autoNotifyEnabled,
+    startListening,
+    stopListening,
+    isListening,
+  } = useAutoNotifications()
+
+  const {
+    activities: rawActivities,
+    isError: activityError,
+    refetch: refetchActivity,
+  } = useActivityFeed(activityLimit)
+  const { supported, permission } = usePushNotifications()
+
+  useEffect(() => {
+    if (!isListening && autoNotifyEnabled) {
+      startListening()
+    }
+  }, [isListening, autoNotifyEnabled, startListening])
+
+  const filteredNotifications = useMemo(
+    () => filterAndSortNotifications(notifications, { filter, sortOrder }),
+    [notifications, filter, sortOrder]
+  )
+
+  const activities = useMemo(
+    () => sortActivities(rawActivities, sortOrder),
+    [rawActivities, sortOrder]
+  )
+
+  return {
+    notifications,
+    filteredNotifications,
+    notificationsError,
+    refetchNotifications,
+    unreadCount,
+    filter,
+    setFilter,
+    markAsRead,
+    markAllAsRead,
+    removeNotification,
+    clearAllNotifications,
+    requestPermission,
+    enableAutoNotifications,
+    disableAutoNotifications,
+    autoNotifyEnabled,
+    startListening,
+    stopListening,
+    isListening,
+    activities,
+    activityError,
+    refetchActivity,
+    supported,
+    permission,
+  }
 }
