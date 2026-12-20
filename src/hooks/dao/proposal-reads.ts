@@ -1,7 +1,7 @@
 'use client'
 
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useMemo, useState } from 'react'
+import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useWallet } from '@/lib/wallet'
 import { isContractConfigured } from '@/lib/stellar'
 import { daoRead } from '@/lib/dao-client'
@@ -97,6 +97,82 @@ export function useHasVoted(kind: 'Loan' | 'Treasury', proposalId: number, enabl
     refetchOnMount: 'always',
   })
   return { hasVoted: !!data, refetch }
+}
+
+/** Short hover dwell threshold before triggering a loan-detail prefetch (#774). */
+export const LOAN_DETAIL_PREFETCH_DELAY_MS = 100
+
+/**
+ * Prefetches the React Query cache entries needed by `/loans/[id]` so clicking
+ * through renders without a loading flash once the prefetch completes.
+ */
+export async function prefetchLoanDetail(
+  queryClient: QueryClient,
+  id: number,
+  options?: { isApproved?: boolean }
+): Promise<void> {
+  if (!isContractConfigured() || !Number.isFinite(id) || id < 0) return
+
+  const tasks: Promise<void>[] = [
+    queryClient.prefetchQuery({
+      queryKey: queryKeys.loanProposal(id),
+      queryFn: () => daoRead.getLoanProposal(id),
+    }),
+  ]
+
+  if (options?.isApproved) {
+    tasks.push(
+      queryClient.prefetchQuery({
+        queryKey: queryKeys.loan(id),
+        queryFn: async (): Promise<UILoan | null> => {
+          const raw = await daoRead.getLoan(id)
+          return raw ? mapLoan(raw) : null
+        },
+      })
+    )
+  }
+
+  await Promise.all(tasks)
+}
+
+/**
+ * Hover/focus prefetch controller for loan list rows (#774).
+ * Hovering schedules a prefetch after `LOAN_DETAIL_PREFETCH_DELAY_MS` (cancelled
+ * on mouse leave or unmount); keyboard focus prefetches immediately.
+ */
+export function usePrefetchLoanDetail(delayMs: number = LOAN_DETAIL_PREFETCH_DELAY_MS) {
+  const queryClient = useQueryClient()
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const cancelPrefetch = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }, [])
+
+  const prefetchNow = useCallback(
+    (id: number, options?: { isApproved?: boolean }) => {
+      cancelPrefetch()
+      void prefetchLoanDetail(queryClient, id, options)
+    },
+    [cancelPrefetch, queryClient]
+  )
+
+  const schedulePrefetch = useCallback(
+    (id: number, options?: { isApproved?: boolean }) => {
+      cancelPrefetch()
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null
+        void prefetchLoanDetail(queryClient, id, options)
+      }, delayMs)
+    },
+    [cancelPrefetch, delayMs, queryClient]
+  )
+
+  useEffect(() => cancelPrefetch, [cancelPrefetch])
+
+  return { prefetchNow, schedulePrefetch, cancelPrefetch }
 }
 
 /** A single loan proposal by id, including the connected wallet's real

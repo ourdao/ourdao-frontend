@@ -19,9 +19,8 @@ import {
   useUserData,
   useVoting,
   useLoanProposals,
+  usePrefetchLoanDetail,
   useHasVoted,
-  useDAOStats,
-  useExpireProposal,
   type UILoanProposal,
 } from '@/hooks/useDAO'
 import { LoadError } from '@/components/LoadError'
@@ -92,6 +91,8 @@ function LoanProposalCard({
     proposal.id,
     proposal.status === 2
   )
+  const { prefetchNow, schedulePrefetch, cancelPrefetch } = usePrefetchLoanDetail()
+  const isApproved = proposal.status === 3
 
   const canVote =
     now !== null &&
@@ -117,7 +118,11 @@ function LoanProposalCard({
   }
 
   return (
-    <Card className="transition-shadow hover:shadow-lg">
+    <Card
+      className="transition-shadow hover:shadow-lg"
+      onMouseEnter={() => schedulePrefetch(proposal.id, { isApproved })}
+      onMouseLeave={cancelPrefetch}
+    >
       <CardHeader>
         <div className="flex items-start justify-between">
           <div className="flex items-start space-x-3">
@@ -203,7 +208,10 @@ function LoanProposalCard({
         <div className="flex items-center justify-between pt-4">
           <div className="flex space-x-2">
             <Button asChild variant="outline" size="sm">
-              <Link href={`/loans/${proposal.id}`}>
+              <Link
+                href={`/loans/${proposal.id}`}
+                onFocus={() => prefetchNow(proposal.id, { isApproved })}
+              >
                 <Eye className="mr-2 h-4 w-4" />
                 View Details
               </Link>
