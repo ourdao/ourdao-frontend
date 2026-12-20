@@ -27,6 +27,7 @@ import {
   useEditLoanProposal,
   useLoanProposal,
   useLoan,
+  useLoanTimeline,
   useMarkLoanDefaulted,
   useDisburseApprovedLoan,
   useCancelLoanProposal,
@@ -47,6 +48,7 @@ import {
 import { useNow } from '@/hooks/useNow'
 import { formatToken, formatDate, calculatePercentage, parseToken } from '@/lib/utils'
 import { validatePositiveAmount } from '@/lib/loan-amount-validation'
+import { estimatePayoffDate } from '@/lib/payoff'
 import { AddressLink } from '@/components/AddressLink'
 import {
   BASIS_POINTS,
@@ -82,6 +84,7 @@ export default function LoanDetailsPage() {
     isLoading: loanLoading,
     refetch: refetchLoan,
   } = useLoan(loanId, proposal?.status === 3)
+  const { timeline: loanTimeline } = useLoanTimeline(loanId)
   const { cid: documentCid, refetch: refetchDocument } = useProposalDocument('Loan', loanId)
   const { attach, isPending: attaching } = useAttachDocument()
   const [cidInput, setCidInput] = useState('')
@@ -401,6 +404,23 @@ export default function LoanDetailsPage() {
     isRepayAmountValidForSplit && parsedRepayAmountForSplit !== null
       ? parsedRepayAmountForSplit - interestPortion
       : BigInt(0)
+
+  // Estimated payoff from the member's recent repayment pace (#743). Derived
+  // purely client-side from the loan's balance and its repayment events —
+  // shown only when there is at least one prior repayment to average over.
+  const repaymentTimes = loanTimeline
+    .filter((ev) => ev.symbol === 'loan_rpy')
+    .map((ev) => new Date(ev.created_at).getTime() / 1000)
+  const payoffDate =
+    realLoan?.status === 'Active' && realLoan.amountRepaid > BigInt(0)
+      ? estimatePayoffDate({
+          outstanding,
+          totalRepaid: realLoan.amountRepaid,
+          repaymentTimes,
+          startTime: realLoan.startTime,
+          now: now !== null ? Math.floor(now / 1000) : Math.floor(Date.now() / 1000),
+        })
+      : null
 
   const votingProgress = calculatePercentage(
     proposal.votesFor,
@@ -824,6 +844,20 @@ export default function LoanDetailsPage() {
                           </p>
                         </div>
                       </div>
+
+                      {payoffDate && (
+                        <div className="border-border space-y-1 border-t pt-4 text-sm">
+                          <div className="flex items-center justify-between">
+                            <span className="text-muted-foreground">Estimated payoff date</span>
+                            <span className="text-foreground font-medium">
+                              {formatDate(payoffDate.getTime() / 1000)}
+                            </span>
+                          </div>
+                          <p className="text-muted-foreground text-xs">
+                            Estimate only — based on your recent repayment pace, not a guarantee.
+                          </p>
+                        </div>
+                      )}
 
                       {isOverdue && (
                         <div className="border-border border-t pt-4">
