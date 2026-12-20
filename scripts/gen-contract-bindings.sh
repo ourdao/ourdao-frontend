@@ -47,6 +47,9 @@ if [[ "$check" == true ]]; then
   fi
   echo "$out is up to date with ourdao-contracts @ ${ref}"
 else
+  if [[ -f "$out" ]] && ! cmp -s "$out" "$generated"; then
+    echo "warning: $out changed; existing contents will be replaced. Review the diff for overwritten local edits." >&2
+  fi
   cp "$generated" "$out"
   echo "wrote $out"
 fi
