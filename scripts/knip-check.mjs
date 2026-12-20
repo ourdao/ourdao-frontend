@@ -40,6 +40,12 @@ if (!existsSync(baselinePath)) {
 
 const baseline = new Set(JSON.parse(readFileSync(baselinePath, 'utf8')))
 
+if (baseline.size > 0) {
+  console.warn(
+    `knip-check: warning: ${baseline.size} existing unused-code finding(s) remain in ${baselinePath}; review the baseline and docs/unused-exports.md.`
+  )
+}
+
 const { added, removed } = diff(current, baseline)
 
 if (added.length > 0) {

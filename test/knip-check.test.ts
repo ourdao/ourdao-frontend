@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { collect, diff } from '../scripts/knip-lib.mjs'
 
 // knip's JSON report nests per-file issues; collect() flattens them into the
@@ -106,5 +109,23 @@ describe('committed baseline hygiene', () => {
     expect(entries.length).toBeGreaterThan(0)
     expect([...entries].sort()).toEqual(entries)
     expect(new Set(entries).size).toBe(entries.length)
+  })
+})
+
+describe('knip baseline visibility', () => {
+  it('warns about existing findings without failing a matching report', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'knip-check-'))
+    const baseline = join(dir, 'baseline.json')
+    try {
+      writeFileSync(baseline, JSON.stringify(['export:src/example.ts:unused']))
+      const result = spawnSync('node', ['scripts/knip-check.mjs', baseline], {
+        input: JSON.stringify({ issues: [{ file: 'src/example.ts', exports: [{ name: 'unused' }] }] }),
+        encoding: 'utf8',
+      })
+      expect(result.status).toBe(0)
+      expect(result.stderr).toContain('warning: 1 existing unused-code finding(s)')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
