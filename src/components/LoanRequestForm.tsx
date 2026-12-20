@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AssetSelector } from './AssetSelector'
 import { useAssetBalance } from '@/hooks/useAssetBalance'
 
@@ -27,29 +27,33 @@ export function LoanRequestForm({
   const [duration, setDuration] = useState(30)
   const [interestRate, setInterestRate] = useState(5)
   const [formError, setFormError] = useState<string | null>(null)
+  // Set synchronously so a second submit fired before React re-renders is ignored.
+  const inFlight = useRef(false)
 
   const { hasSufficientBalance, format } = useAssetBalance(selectedAsset)
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (inFlight.current) return
+    inFlight.current = true
     setFormError(null)
 
-    if (!selectedAsset) {
-      setFormError('Please select an asset')
-      return
-    }
-
-    if (!amount || parseFloat(amount) <= 0) {
-      setFormError('Please enter a valid amount')
-      return
-    }
-
-    if (!hasSufficientBalance(amount)) {
-      setFormError('Insufficient balance for this amount')
-      return
-    }
-
     try {
+      if (!selectedAsset) {
+        setFormError('Please select an asset')
+        return
+      }
+
+      if (!amount || parseFloat(amount) <= 0) {
+        setFormError('Please enter a valid amount')
+        return
+      }
+
+      if (!hasSufficientBalance(amount)) {
+        setFormError('Insufficient balance for this amount')
+        return
+      }
+
       await onSubmit({
         assetId: selectedAsset,
         amount,
@@ -60,6 +64,8 @@ export function LoanRequestForm({
       setFormError(
         err instanceof Error ? err.message : 'Failed to create loan request'
       )
+    } finally {
+      inFlight.current = false
     }
   }
 
