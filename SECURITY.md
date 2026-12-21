@@ -35,6 +35,8 @@ Security updates are applied to `main` and deployed continuously. There are no s
 
 ### In Scope
 
+**Sensitive contract write paths:** The signed transaction flow in `src/lib/dao-client.ts` and the UI/hooks that call it are security-sensitive. Pay particular attention to membership registration and exit, loan requests and repayments, voting, treasury withdrawal proposals and execution, staking, and reward claims. A change that alters the contract method, arguments, destination, amount, or wallet signature shown to a member belongs in security review. The contract's own implementation is maintained in `ourdao-contracts` (see Out of Scope below).
+
 The following areas are in scope for security reports:
 
 **Frontend-specific vulnerabilities:**

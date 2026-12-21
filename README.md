@@ -49,6 +49,7 @@ This repository is one of three that make up OurDAO:
 ```bash
 npm install
 cp .env.example .env.local   # then edit values (all optional; testnet defaults)
+npm run gen:backend           # generate the typed backend client before first run
 npm run dev
 ```
 
@@ -76,6 +77,10 @@ All config is env-driven with public-testnet defaults (see `.env.example`):
 | `RATE_LIMIT_MEMBER_WINDOW_MS` | **Server-only** Sliding window duration for member-based upload rate limiting (in milliseconds) | `60000` |
 
 Without a `NEXT_PUBLIC_CONTRACT_ID` the UI runs and renders, but on-chain reads/writes are disabled until you point it at a deployed contract. Without a reachable backend, everything backend-derived (loan history, notifications, activity/admin logs) degrades to empty rather than erroring — see `src/lib/backend.ts`. Without `PINATA_JWT`, document uploads fail with a clear error rather than uploading nowhere silently.
+
+### Read-only mode
+
+If `NEXT_PUBLIC_CONTRACT_ID` is unset, the app still renders for browsing and UI work, but contract reads and transaction actions are unavailable. Set it to a deployed contract ID to enable those paths. Backend-derived views also require a reachable `NEXT_PUBLIC_BACKEND_URL`.
 
 ## Routes
 

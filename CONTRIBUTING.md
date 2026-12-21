@@ -145,7 +145,7 @@ Everything is env-driven with public-testnet defaults. Without a `NEXT_PUBLIC_CO
 
 ## Before you open a pull request
 
-**Claim the issue first.** Comment on the issue you want to work on and wait to be assigned before opening a pull request. This prevents duplicate work and gives us a chance to flag context that isn't in the issue text.
+**Claim the issue first.** For issues using the Task template, comment on the issue to claim it, then wait for a maintainer to assign you before starting work or opening a pull request. Check the issue for any maintainer guidance after assignment. This prevents duplicate work and gives us a chance to flag context that isn't in the issue text.
 
 Pull requests that arrive without an assigned issue will be closed with a pointer back here. The one exception is a genuine security fix, which should follow [Reporting a security issue](#reporting-a-security-issue) instead.
 
