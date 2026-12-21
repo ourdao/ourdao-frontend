@@ -21,6 +21,11 @@ for arg in "$@"; do
   fi
 done
 
+if [[ -z "${NEXT_PUBLIC_CONTRACT_ID:-}" ]]; then
+  echo "error: NEXT_PUBLIC_CONTRACT_ID must be set before generating contract bindings" >&2
+  exit 1
+fi
+
 out="src/lib/generated/dao-bindings.ts"
 tmp_dir="$(mktemp -d)"
 tmp="$tmp_dir/dao-bindings"

@@ -6,6 +6,15 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 describe('gen:contract', () => {
+  it('fails before invoking stellar when NEXT_PUBLIC_CONTRACT_ID is unset', () => {
+    const result = spawnSync('bash', [resolve('scripts/gen-contract-bindings.sh'), 'contract.wasm'], {
+      env: { ...process.env, NEXT_PUBLIC_CONTRACT_ID: '' },
+      encoding: 'utf8',
+    })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('NEXT_PUBLIC_CONTRACT_ID must be set')
+  })
+
   it('warns when regeneration replaces local edits to the generated binding', () => {
     const dir = mkdtempSync(join(tmpdir(), 'gen-contract-'))
     const output = join(dir, 'src/lib/generated/dao-bindings.ts')
@@ -21,7 +30,7 @@ describe('gen:contract', () => {
       const run = () =>
         spawnSync('bash', [resolve('scripts/gen-contract-bindings.sh'), 'contract.wasm'], {
           cwd: dir,
-          env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+          env: { ...process.env, NEXT_PUBLIC_CONTRACT_ID: 'test-contract', PATH: `${dir}:${process.env.PATH}` },
           encoding: 'utf8',
         })
 
