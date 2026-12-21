@@ -16,6 +16,7 @@ export interface Announcement {
   id: number
   message: string
   politeness: Politeness
+  toastId?: string
 }
 
 type Listener = (announcement: Announcement) => void
@@ -24,8 +25,12 @@ const listeners = new Set<Listener>()
 let seq = 0
 
 /** `assertive` interrupts the reader (use for failures); `polite` waits its turn. */
-export function announce(message: string, politeness: Politeness = 'polite'): void {
-  const announcement = { id: ++seq, message, politeness }
+export function announce(
+  message: string,
+  politeness: Politeness = 'polite',
+  toastId?: string
+): void {
+  const announcement = { id: ++seq, message, politeness, toastId }
   listeners.forEach((listener) => listener(announcement))
 }
 

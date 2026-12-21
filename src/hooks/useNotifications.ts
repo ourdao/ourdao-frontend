@@ -110,8 +110,10 @@ export function useAutoNotifications() {
 
   /** Surface a failed write and undo the optimistic read state it applied. */
   const reportFailure = useCallback((failure: MutationFailure) => {
-    toast.error(failure.message)
-    announce(failure.message, 'assertive')
+    const toastId = toast.error(failure.message, {
+      ariaProps: { role: 'status', 'aria-live': 'off' },
+    })
+    announce(failure.message, 'assertive', toastId)
   }, [])
 
   /**

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { PageHeader } from '@/components/PageHeader'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -37,6 +37,11 @@ export default function CreateProposalPage() {
     isPrivate: false,
   })
   const [errors, setErrors] = useState<FieldError[]>([])
+  const errorSummaryRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (errors.length > 0) errorSummaryRef.current?.focus()
+  }, [errors])
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [key]: value }))
@@ -76,10 +81,7 @@ export default function CreateProposalPage() {
       required(form.reason, 'proposal-reason', 'Reason'),
     ])
     setErrors(nextErrors)
-    if (nextErrors.length > 0) {
-      toast.error('Fix the highlighted form errors')
-      return
-    }
+    if (nextErrors.length > 0) return
 
     try {
       const amount = parseToken(form.amount)
@@ -109,8 +111,8 @@ export default function CreateProposalPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <FormErrorSummary errors={errors} />
+            <form noValidate onSubmit={handleSubmit} className="space-y-6">
+              <FormErrorSummary ref={errorSummaryRef} errors={errors} />
               <div>
                 <label
                   htmlFor="proposal-amount"

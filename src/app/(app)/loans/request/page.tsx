@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -45,6 +45,8 @@ interface DocumentMetadata {
   }
 }
 import toast from 'react-hot-toast'
+import { FormErrorSummary } from '@/components/FormErrorSummary'
+import type { FieldError } from '@/lib/form-validation'
 import { PageHeader } from '@/components/PageHeader'
 import { useRequireMember } from '@/hooks/useRequireMember'
 import { FormSkeleton } from '@/components/ui/skeleton'
@@ -73,6 +75,12 @@ export default function RequestLoanPage() {
   const [uploadedDocuments, setUploadedDocuments] = useState<DocumentMetadata[]>([])
   const [showDocumentUpload, setShowDocumentUpload] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [errors, setErrors] = useState<FieldError[]>([])
+  const errorSummaryRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (errors.length > 0) errorSummaryRef.current?.focus()
+  }, [errors])
 
   const isPending = isRequestPending || isAttachPending
 
@@ -102,6 +110,7 @@ export default function RequestLoanPage() {
 
   const handleInputChange = (field: 'amount' | 'documentHash', value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
+    if (field === 'amount') setErrors([])
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -112,19 +121,24 @@ export default function RequestLoanPage() {
       return
     }
 
+    const showAmountError = (message: string) => {
+      setStep(1)
+      setErrors([{ field: 'amount', message }])
+    }
+
     const amountValidation = validatePositiveAmount(formData.amount)
     if (!amountValidation.valid) {
-      toast.error('Please enter a valid loan amount')
+      showAmountError('Please enter a valid loan amount')
       return
     }
 
     if (maxLoan !== null && amountValidation.amount > maxLoan) {
-      toast.error(`Amount exceeds the current maximum loan of ${maxLoanDisplay}`)
+      showAmountError(`Amount exceeds the current maximum loan of ${maxLoanDisplay}`)
       return
     }
 
     if (amountRejectedByContract) {
-      toast.error('This amount is below the contract minimum or otherwise invalid')
+      showAmountError('This amount is below the contract minimum or otherwise invalid')
       return
     }
 
@@ -133,6 +147,7 @@ export default function RequestLoanPage() {
       return
     }
 
+    setErrors([])
     try {
       const proposalId = await requestLoan(amountValidation.amount)
 
@@ -579,6 +594,7 @@ export default function RequestLoanPage() {
             {renderStepIndicator()}
 
             <form onSubmit={handleSubmit}>
+              <FormErrorSummary ref={errorSummaryRef} errors={errors} />
               {renderStepContent()}
 
               <div className="mt-8 flex justify-between">
@@ -595,7 +611,13 @@ export default function RequestLoanPage() {
                   <Button
                     type="button"
                     onClick={() => setStep(Math.min(maxSteps, step + 1))}
-                    disabled={step === 1 && (!formData.amount || termsLoading || amountRejectedByContract)}
+                    disabled={
+                      step === 1 &&
+                      (!formData.amount ||
+                        termsLoading ||
+                        amountRejectedByContract ||
+                        errors.length > 0)
+                    }
                   >
                     Next
                   </Button>

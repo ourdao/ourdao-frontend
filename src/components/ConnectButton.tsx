@@ -22,7 +22,8 @@ interface CustomRenderProps {
 }
 
 function ConnectButton() {
-  const { address, isConnected, connect, connectWithKit, disconnect, connecting } = useWallet()
+  const { address, isConnected, connect, connectWithKit, disconnect, connecting, isRestoring } =
+    useWallet()
 
   const handleConnect = async () => {
     try {
@@ -39,6 +40,10 @@ function ConnectButton() {
     } catch (err) {
       toast.error(mapWalletKitError(err))
     }
+  }
+
+  if (isRestoring) {
+    return <Button disabled>Restoring wallet…</Button>
   }
 
   if (isConnected && address) {

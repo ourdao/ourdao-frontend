@@ -161,21 +161,6 @@ describe('RequestLoanPage', () => {
     expect(screen.queryByLabelText(/Enable Privacy Mode/)).not.toBeInTheDocument()
   })
 
-  it('validation: a zero amount is rejected client-side and never reaches requestLoan', async () => {
-    render(<RequestLoanPage />)
-    // '0' is a non-empty string, so the Next button's `!formData.amount`
-    // guard doesn't catch it — the numeric check in handleSubmit must.
-    await fillAmountAndAdvance('0')
-    await advanceToReview()
-
-    fireEvent.click(screen.getByRole('button', { name: /Submit Request/ }))
-
-    await waitFor(() =>
-      expect(mockToastError).toHaveBeenCalledWith('Please enter a valid loan amount')
-    )
-    expect(mockRequestLoan).not.toHaveBeenCalled()
-  })
-
   describe('maximum loan derived from treasury and policy ratio', () => {
     // 5,000 tokens * 20% (2000 bps) = 1,000 tokens
     const loadedStats = {
@@ -208,11 +193,10 @@ describe('RequestLoanPage', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /Submit Request/ }))
 
-      await waitFor(() =>
-        expect(mockToastError).toHaveBeenCalledWith(
-          'Amount exceeds the current maximum loan of 1000'
-        )
-      )
+      expect(screen.getByRole('alert', { name: /Fix the following/ })).toHaveFocus()
+      expect(
+        screen.getByRole('link', { name: 'Amount exceeds the current maximum loan of 1000' })
+      ).toHaveAttribute('href', '#amount')
       expect(mockRequestLoan).not.toHaveBeenCalled()
     })
 
@@ -279,6 +263,27 @@ describe('RequestLoanPage', () => {
       expect(mockUseLoanTerms).toHaveBeenLastCalledWith(null)
       expect(screen.getByText(/Enter an amount within the maximum/)).toBeInTheDocument()
     })
+  })
+
+  it.each(['0', '-1'])('focuses the error summary for an invalid amount of %s', async (value) => {
+    render(<RequestLoanPage />)
+    await fillAmountAndAdvance(value)
+    await advanceToReview()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Request' }))
+
+    const summary = screen.getByRole('alert', { name: /Fix the following/ })
+    expect(summary).toHaveFocus()
+    expect(screen.getByRole('link', { name: 'Please enter a valid loan amount' })).toHaveAttribute(
+      'href',
+      '#amount'
+    )
+    const amount = screen.getByLabelText(/Loan Amount/)
+    expect(amount).toHaveAttribute('id', 'amount')
+    expect(mockRequestLoan).not.toHaveBeenCalled()
+
+    fireEvent.change(amount, { target: { value: '10' } })
+    expect(summary).not.toBeInTheDocument()
   })
 
   it('requests the loan with only the parsed amount', async () => {

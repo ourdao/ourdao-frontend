@@ -179,7 +179,9 @@ describe('useAutoNotifications', () => {
 
       await waitFor(() => expect(latest?.notifications[0].read).toBe(false))
       expect(latest?.unreadCount).toBe(1)
-      expect(mockToastError).toHaveBeenCalledWith('Invalid or expired nonce')
+      expect(mockToastError).toHaveBeenCalledWith('Invalid or expired nonce', {
+        ariaProps: { role: 'status', 'aria-live': 'off' },
+      })
     })
 
     it('rolls back a rejected signature prompt rather than showing a silent success', async () => {
@@ -196,7 +198,9 @@ describe('useAutoNotifications', () => {
       })
 
       await waitFor(() => expect(latest?.notifications[0].read).toBe(false))
-      expect(mockToastError).toHaveBeenCalledWith('Signature rejected')
+      expect(mockToastError).toHaveBeenCalledWith('Signature rejected', {
+        ariaProps: { role: 'status', 'aria-live': 'off' },
+      })
     })
 
     it('rolls back every optimistic read when mark-all is rejected', async () => {
@@ -213,7 +217,9 @@ describe('useAutoNotifications', () => {
       })
 
       await waitFor(() => expect(latest?.unreadCount).toBe(3))
-      expect(mockToastError).toHaveBeenCalledWith('Unauthorized')
+      expect(mockToastError).toHaveBeenCalledWith('Unauthorized', {
+        ariaProps: { role: 'status', 'aria-live': 'off' },
+      })
     })
 
     it('does not report a failure when the write succeeds', async () => {

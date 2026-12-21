@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useToasterStore } from 'react-hot-toast'
 import { subscribeToAnnouncements, type Announcement } from '@/lib/announce'
 
 /**
@@ -12,13 +13,35 @@ export function LiveAnnouncer() {
   const [polite, setPolite] = useState<Announcement | null>(null)
   const [assertive, setAssertive] = useState<Announcement | null>(null)
 
+  const { toasts } = useToasterStore()
+
   useEffect(
     () =>
-      subscribeToAnnouncements((a) =>
-        a.politeness === 'assertive' ? setAssertive(a) : setPolite(a)
-      ),
+      subscribeToAnnouncements((announcement) => {
+        const { politeness, toastId } = announcement
+        const [setCurrent, setOther] =
+          politeness === 'assertive' ? [setAssertive, setPolite] : [setPolite, setAssertive]
+
+        setCurrent(announcement)
+        // A toast can switch from polite progress to an assertive failure.
+        if (toastId !== undefined) {
+          setOther((previous) => (previous?.toastId === toastId ? null : previous))
+        }
+      }),
     []
   )
+
+  // Visibility changes at dismissal, before the exit animation removes the toast.
+  // Drop the message so reusing a toast id cannot resurrect an old announcement.
+  if (polite?.toastId !== undefined && !toasts.some((t) => t.id === polite.toastId && t.visible)) {
+    setPolite(null)
+  }
+  if (
+    assertive?.toastId !== undefined &&
+    !toasts.some((t) => t.id === assertive.toastId && t.visible)
+  ) {
+    setAssertive(null)
+  }
 
   return (
     <>

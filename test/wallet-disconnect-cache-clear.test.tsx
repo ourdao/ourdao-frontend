@@ -9,9 +9,10 @@
  * - Document previews are hidden when disconnected
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, waitFor, act } from '@testing-library/react'
+import { render, renderHook, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import React from 'react'
+import { useUserData } from '@/hooks/useDAO'
 import { WalletProvider, useWallet } from '@/lib/wallet'
 import { allWalletScopedQueryKeys, queryKeys } from '@/lib/query-keys'
 import * as freighter from '@stellar/freighter-api'
@@ -50,6 +51,35 @@ vi.mock('@stellar/freighter-api', () => ({
       stop: mockWatcherStop,
     }
   }),
+}))
+
+vi.mock('@/lib/stellar', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/stellar')>()),
+  isContractConfigured: () => true,
+}))
+
+vi.mock('@/lib/dao-client', () => ({
+  daoRead: {
+    isMember: vi.fn().mockResolvedValue(true),
+    isAdmin: vi.fn().mockResolvedValue(true),
+    getMember: vi.fn().mockResolvedValue({
+      address: 'ACCOUNT_A',
+      status: 'ActiveMember',
+      has_active_loan: true,
+    }),
+    getPendingYield: vi.fn().mockResolvedValue(BigInt(42)),
+    getStake: vi.fn().mockResolvedValue(BigInt(100_0000000)),
+  },
+}))
+
+vi.mock('@/lib/backend', () => ({
+  backend: {
+    getLoans: vi
+      .fn()
+      .mockResolvedValue([
+        { id: 1, borrower: 'ACCOUNT_A', amount: '1000', outstanding: '1000', status: 'active' },
+      ]),
+  },
 }))
 
 // ---------------------------------------------------------------------------
@@ -157,6 +187,52 @@ describe('disconnect() — wallet-scoped invalidation', () => {
   })
 
   afterEach(() => vi.clearAllMocks())
+
+  it('clears the real useUserData member session when the wallet disconnects', async () => {
+    vi.mocked(freighter.isAllowed).mockResolvedValue({ isAllowed: true })
+    vi.mocked(freighter.getAddress).mockResolvedValue({ address: 'ACCOUNT_A' })
+
+    const queryClient = makeQueryClient()
+    const { result } = renderHook(() => ({ wallet: useWallet(), user: useUserData() }), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={queryClient}>
+          <WalletProvider>{children}</WalletProvider>
+        </QueryClientProvider>
+      ),
+    })
+
+    await waitFor(() =>
+      expect(result.current.user).toMatchObject({
+        isConnected: true,
+        isLoading: false,
+        address: 'ACCOUNT_A',
+        isMember: true,
+        isAdmin: true,
+        member: { memberAddress: 'ACCOUNT_A' },
+        hasActiveLoan: true,
+        votingWeight: 2,
+        pendingYield: BigInt(42),
+        loans: [{ id: 1, borrower: 'ACCOUNT_A' }],
+      })
+    )
+
+    act(() => result.current.wallet.disconnect())
+
+    expect(result.current.user).toMatchObject({
+      isConnected: false,
+      isLoading: false,
+      address: undefined,
+      isMember: false,
+      isAdmin: false,
+      member: undefined,
+      hasActiveLoan: false,
+      votingWeight: 0,
+      pendingYield: BigInt(0),
+      loans: [],
+    })
+    expect(queryClient.getQueryState(queryKeys.userData('ACCOUNT_A'))?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(queryKeys.userLoans('ACCOUNT_A'))?.isInvalidated).toBe(true)
+  })
 
   it('invalidates wallet-scoped queries and preserves public data on disconnect', async () => {
     // Start with a connected wallet

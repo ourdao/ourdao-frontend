@@ -138,13 +138,13 @@ describe('CreateProposalPage', () => {
     expect(screen.getByRole('button', { name: /Create Proposal/ })).toBeInTheDocument()
   })
 
-  it('rejects a submission with an invalid destination address instead of calling the contract', async () => {
+  it('focuses the linked error summary when a submission is invalid', async () => {
     renderWithProviders(<CreateProposalPage />)
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Create Proposal' })).toBeInTheDocument()
     )
 
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '100' } })
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '-100' } })
     fireEvent.change(screen.getByPlaceholderText('G… or C…'), {
       target: { value: 'not-a-valid-address' },
     })
@@ -153,6 +153,15 @@ describe('CreateProposalPage', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: /Create Proposal/ }))
 
+    const summary = screen.getByRole('alert', { name: /Fix the following/ })
+    expect(summary).toHaveFocus()
+    expect(screen.getByRole('link', { name: 'Amount must be greater than zero' })).toHaveAttribute(
+      'href',
+      '#proposal-amount'
+    )
+    expect(
+      screen.getByRole('link', { name: /Destination address must be a valid/ })
+    ).toHaveAttribute('href', '#proposal-destination')
     expect(mockProposeTreasuryWithdrawal).not.toHaveBeenCalled()
   })
 })

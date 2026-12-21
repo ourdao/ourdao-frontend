@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import { renderWithProviders } from './test-utils'
+import { ConnectButton } from '@/components/ConnectButton'
 import { NetworkBadge } from '@/components/NetworkBadge'
 
 const mockUseWallet = vi.fn()
@@ -13,6 +14,39 @@ vi.mock('@/lib/wallet', () => ({
 describe('NetworkBadge', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it.each(['light', 'dark'])('keeps wallet controls in sync during restore in %s mode', (theme) => {
+    const controls = () => (
+      <div className={theme}>
+        <ConnectButton />
+        <NetworkBadge />
+      </div>
+    )
+    const wallet = { walletNetwork: 'TESTNET', appNetwork: 'Testnet' }
+
+    mockUseWallet.mockReturnValue({ ...wallet, isRestoring: true, isConnected: false })
+    const { rerender } = renderWithProviders(controls())
+    expect(screen.getByRole('button', { name: 'Restoring wallet…' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Connect Wallet' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Testnet')).not.toBeInTheDocument()
+
+    // The provider can have the address and network before the restore settles.
+    const address = 'GALICE1234567890'
+    mockUseWallet.mockReturnValue({ ...wallet, isRestoring: true, isConnected: true, address })
+    rerender(controls())
+    expect(screen.getByRole('button', { name: 'Restoring wallet…' })).toBeDisabled()
+    expect(screen.queryByText('Testnet')).not.toBeInTheDocument()
+
+    mockUseWallet.mockReturnValue({ ...wallet, isRestoring: false, isConnected: true, address })
+    rerender(controls())
+    expect(screen.getByTitle(address)).toBeEnabled()
+    expect(screen.getByText('Testnet')).toBeInTheDocument()
+
+    mockUseWallet.mockReturnValue({ ...wallet, isRestoring: false, isConnected: false })
+    rerender(controls())
+    expect(screen.getByRole('button', { name: 'Connect Wallet' })).toBeEnabled()
+    expect(screen.queryByText('Testnet')).not.toBeInTheDocument()
   })
 
   it('does not render when wallet is not connected', () => {
@@ -78,11 +112,11 @@ describe('NetworkBadge', () => {
     expect(badge).toHaveClass('bg-purple-100')
   })
 
-  it('renders unknown network name as-is when not in predefined config', () => {
+  it('renders the app label as-is when neither network has a predefined style', () => {
     mockUseWallet.mockReturnValue({
       walletNetwork: 'Custom Network',
       isConnected: true,
-      appNetwork: 'Testnet',
+      appNetwork: 'Custom Network',
     })
 
     renderWithProviders(<NetworkBadge />)

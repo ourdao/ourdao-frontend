@@ -20,10 +20,9 @@ const networkConfig: Record<string, { label: string; className: string }> = {
 }
 
 export function NetworkBadge() {
-  const { walletNetwork, appNetwork, isConnected } = useWallet()
+  const { walletNetwork, appNetwork, isConnected, isRestoring } = useWallet()
 
-  // No wallet connected: don't render a badge
-  if (!isConnected || !walletNetwork) {
+  if (isRestoring || !isConnected || !walletNetwork) {
     return null
   }
 

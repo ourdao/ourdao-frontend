@@ -139,6 +139,36 @@ describe('write status is announced, not only toasted', () => {
     expect(polite()).not.toHaveTextContent('failed')
   })
 
+  it.each(['dismiss', 'timeout'] as const)(
+    'clears only the matching announcement on toast %s',
+    async (method) => {
+      vi.useFakeTimers()
+      try {
+        mockWrite = () => Promise.reject(new Error('boom'))
+        renderApp()
+
+        await act(async () => {
+          await runWrite('Join DAO', (w) =>
+            (w as never as { doThing: () => Promise<never> }).doThing()
+          ).catch(() => {})
+        })
+        expect(assertive()).toHaveTextContent('Join DAO failed: boom')
+        expect(polite()).toBeEmptyDOMElement()
+
+        act(() => {
+          announce('Loan proposals loaded.')
+          if (method === 'dismiss') toast.dismiss()
+          else vi.advanceTimersByTime(4001)
+        })
+
+        expect(assertive()).toBeEmptyDOMElement()
+        expect(polite()).toHaveTextContent('Loan proposals loaded.')
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
+
   it('does not duplicate: toasts are silenced, so the announcer is the only live voice', async () => {
     let finish!: (v: { hash: string; returnValue: null }) => void
     mockWrite = () => new Promise((resolve) => (finish = resolve))

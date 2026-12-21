@@ -83,8 +83,8 @@ export function useWriteAction() {
     setPending(false)
     setError(new Error('Signature request cancelled'))
     setRetryable(true)
-    toast.error('Signature request cancelled')
-    announce('Signature request cancelled.', 'assertive')
+    const toastId = toast.error('Signature request cancelled', SILENT_TOAST)
+    announce('Signature request cancelled.', 'assertive', toastId)
   }, [])
 
   const run = useCallback(
@@ -96,16 +96,16 @@ export function useWriteAction() {
       options: { allowWhenPaused?: boolean } = {}
     ): Promise<DaoTransactionResult<T>> => {
       if (!isConnected || !address) {
-        toast.error('Connect your wallet first')
-        announce('Connect your wallet first.', 'assertive')
+        const toastId = toast.error('Connect your wallet first', SILENT_TOAST)
+        announce('Connect your wallet first.', 'assertive', toastId)
         throw new Error('Wallet not connected')
       }
       // Issue #393: the contract blocks every write except loan repayment while
       // paused. Stop non-repayment writes here, before the signer prompt, so the
       // member sees a friendly message rather than a raw simulation failure.
       if (isPaused && !options.allowWhenPaused) {
-        toast.error(PAUSED_WRITE_MESSAGE)
-        announce(PAUSED_WRITE_MESSAGE, 'assertive')
+        const toastId = toast.error(PAUSED_WRITE_MESSAGE, SILENT_TOAST)
+        announce(PAUSED_WRITE_MESSAGE, 'assertive', toastId)
         throw new Error(PAUSED_WRITE_MESSAGE)
       }
       // Issue #241: block writes while the wallet is on the wrong network,
@@ -126,7 +126,7 @@ export function useWriteAction() {
 
       const toastId = toast.loading(`${label}…`, SILENT_TOAST)
       // Progress is polite: it must not interrupt whatever is being read.
-      announce(`${label} in progress.`)
+      announce(`${label} in progress.`, 'polite', toastId)
       toastIdRef.current = toastId
 
       const controller = new AbortController()
@@ -156,7 +156,6 @@ export function useWriteAction() {
           explorerUrl,
         }
         setSuccess(true)
-        announce(`${label} confirmed.`)
         toast.success(
           React.createElement(
             'span',
@@ -175,6 +174,7 @@ export function useWriteAction() {
           ),
           { id: toastId, ...SILENT_TOAST }
         )
+        announce(`${label} confirmed.`, 'polite', toastId)
         // Awaited, deliberately (#308). A fire-and-forget `invalidateQueries`
         // only *marks* the data stale and kicks off a background refetch; the
         // promise it returns resolves once active queries have refetched. Not
@@ -233,7 +233,7 @@ export function useWriteAction() {
             ),
             { id: toastId, icon: '⏳', ...SILENT_TOAST }
           )
-          announce(`${label} submitted and still confirming. Do not resubmit.`, 'polite')
+          announce(`${label} submitted and still confirming. Do not resubmit.`, 'polite', toastId)
 
           void watchTransaction(e.hash, {
             onConfirmed: async () => {
@@ -246,7 +246,7 @@ export function useWriteAction() {
                 )
               }
               toast.success(`${label} confirmed.`, { id: toastId, ...SILENT_TOAST })
-              announce(`${label} confirmed.`, 'polite')
+              announce(`${label} confirmed.`, 'polite', toastId)
             },
             onFailed: () => {
               const message = `${label} failed on-chain after being submitted.`
@@ -256,7 +256,7 @@ export function useWriteAction() {
                 stage: 'on-chain-watch',
               })
               toast.error(message, { id: toastId, ...SILENT_TOAST })
-              announce(message, 'assertive')
+              announce(message, 'assertive', toastId)
             },
           })
           // The optimistic snapshots must not be rolled back: the transaction
@@ -290,7 +290,7 @@ export function useWriteAction() {
           failure = `${label} failed: ${e.message}`
         }
         toast.error(failure, { id: toastId, ...SILENT_TOAST })
-        announce(failure, 'assertive')
+        announce(failure, 'assertive', toastId)
 
         throw e
       } finally {
