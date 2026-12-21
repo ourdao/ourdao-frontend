@@ -15,7 +15,7 @@ export function LandingHeaderActions() {
 
   return (
     <>
-      <div className="flex items-center space-x-4">
+      <div className="ml-auto flex items-center gap-1 sm:ml-0 sm:gap-4">
         {userData.isConnected && userData.isMember && (
           <>
             <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex">
@@ -40,7 +40,7 @@ export function LandingHeaderActions() {
 
       {/* Mobile menu dropdown */}
       {mobileMenuOpen && (
-        <div className="bg-background border-border absolute top-16 right-0 left-0 border-b md:hidden">
+        <div className="bg-background border-border absolute top-full right-0 left-0 border-b md:hidden">
           <div className="space-y-1 px-4 pt-2 pb-3">
             <Link
               href="/loans"

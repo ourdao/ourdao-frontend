@@ -87,7 +87,13 @@ function ConnectButton() {
   if (isConnected && address) {
     return (
       <div className="flex items-center gap-1">
-        <Button type="button" variant="outline" onClick={disconnect} title={address}>
+        <Button
+          type="button"
+          variant="outline"
+          className="px-2 sm:px-4"
+          onClick={disconnect}
+          title={address}
+        >
           {formatStellarAddress(address)}
         </Button>
         <CopyWalletAddress key={address} address={address} />

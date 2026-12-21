@@ -96,12 +96,12 @@ export default function Home() {
       {/* Header */}
       <header className="bg-background/90 border-border sticky top-0 z-50 border-b backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between">
-            <div className="flex items-center space-x-3">
+          <div className="flex min-h-16 flex-wrap items-center justify-between gap-y-1 py-2 sm:flex-nowrap sm:py-0">
+            <div className="flex items-center gap-1 sm:gap-3">
               <OrbitMark className="h-11 w-11" />
               <Link
                 href="/"
-                className="text-foreground hover:text-muted-foreground text-xl font-bold transition-colors"
+                className="text-foreground hover:text-muted-foreground text-base font-bold transition-colors sm:text-xl"
               >
                 OurDAO
               </Link>
