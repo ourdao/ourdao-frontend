@@ -42,7 +42,7 @@ import { useAnnounceLoad } from '@/lib/useAnnounceLoad'
 import { daoRead } from '@/lib/dao-client'
 import { queryKeys } from '@/lib/query-keys'
 import { asBigInt } from '@/lib/dao-mappers'
-import { parseToken } from '@/lib/utils'
+import { formatToken, parseToken } from '@/lib/utils'
 import { AddressLink } from '@/components/AddressLink'
 import {
   GOVERNANCE_PERIOD_FALLBACKS,
@@ -299,7 +299,10 @@ export default function TreasuryPage() {
         />
         <StatCard
           label="Pending Yield"
-          value={token.format(userData.pendingYield)}
+          value={formatToken(userData.pendingYield, {
+            decimals: token.decimals,
+            symbol: token.symbol,
+          })}
           loading={stats.isLoading}
           icon={Gift}
           tint="bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-950/50 dark:text-fuchsia-400"

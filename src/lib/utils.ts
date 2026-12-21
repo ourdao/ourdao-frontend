@@ -187,6 +187,13 @@ export function parseToken(value: string, decimals: number = 7): bigint {
   }
 }
 
+/** A commit salt is 32 bytes; anything else in storage is treated as corrupt. */
+const COMMIT_SALT_LENGTH = 32
+
+function generateCommitSalt() {
+  return crypto.getRandomValues(new Uint8Array(COMMIT_SALT_LENGTH))
+}
+
 /**
  * Compute a SHA-256 commitment matching the contract's `privacy.rs`:
  *   sha256(support_byte ++ salt)
@@ -200,10 +207,9 @@ export async function generateCommitment(support: boolean): Promise<{
   commitment: Uint8Array
   salt: Uint8Array
 }> {
-  const salt = new Uint8Array(32)
-  crypto.getRandomValues(salt)
+  const salt = generateCommitSalt()
 
-  const preimage = new Uint8Array(33)
+  const preimage = new Uint8Array(1 + salt.length)
   preimage[0] = support ? 1 : 0
   preimage.set(salt, 1)
 
@@ -239,9 +245,6 @@ export function loadCommitSalt(proposalId: number): Uint8Array | null {
   const arr = map[proposalId]
   return arr ? new Uint8Array(arr) : null
 }
-
-/** A commit salt is 32 bytes; anything else in storage is treated as corrupt. */
-const COMMIT_SALT_LENGTH = 32
 
 const SaltMapSchema = z.record(
   z.string(),

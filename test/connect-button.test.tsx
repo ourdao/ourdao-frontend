@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, fireEvent } from '@testing-library/react'
+import { act, screen, fireEvent } from '@testing-library/react'
 import { render } from '@testing-library/react'
 import { ConnectButton } from '@/components/ConnectButton'
 
@@ -69,6 +69,39 @@ describe('ConnectButton', () => {
     fireEvent.click(button)
     expect(mockDisconnect).toHaveBeenCalledTimes(1)
     expect(mockConnect).not.toHaveBeenCalled()
+  })
+
+  it('copies the full address, confirms the copy, and clears feedback when the account changes', async () => {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    vi.useFakeTimers()
+    try {
+      mockAddress = 'GALICEXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
+      mockIsConnected = true
+      const { rerender } = render(<ConnectButton />)
+      const copyButton = screen.getByRole('button', { name: 'Copy wallet address' })
+
+      await act(async () => fireEvent.click(copyButton))
+
+      expect(writeText).toHaveBeenCalledWith(mockAddress)
+      expect(copyButton).toHaveAttribute('title', 'Address copied')
+      expect(mockDisconnect).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(1500))
+      expect(copyButton).toHaveAttribute('title', 'Copy wallet address')
+
+      await act(async () => fireEvent.click(copyButton))
+      mockAddress = 'GBOBXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
+      rerender(<ConnectButton />)
+      const nextCopyButton = screen.getByRole('button', { name: 'Copy wallet address' })
+      expect(nextCopyButton).toHaveAttribute('title', 'Copy wallet address')
+      await act(async () => fireEvent.click(nextCopyButton))
+      expect(writeText).toHaveBeenLastCalledWith(mockAddress)
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+      vi.useRealTimers()
+    }
   })
 
   it('connecting: shows "Connecting…" and disables the button so it cannot be double-clicked', () => {

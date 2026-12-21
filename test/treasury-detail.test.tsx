@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { webcrypto } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import toast from 'react-hot-toast'
@@ -69,7 +70,7 @@ vi.mock('@/lib/dao-client', () => ({
     calculateExitShare: vi.fn().mockResolvedValue(null),
     getTreasuryProposal: (...a: unknown[]) => mockGetTreasuryProposal(...a),
     hasVoted: (...a: unknown[]) => mockHasVoted(...a),
-    getDocument: vi.fn().mockResolvedValue(null),
+    getDocument: (...args: unknown[]) => mockGetDocument(...args),
     getToken: vi.fn().mockResolvedValue('CTOKEN'),
     getTotalMembers: vi.fn().mockResolvedValue(10),
     getActiveMembers: vi.fn().mockResolvedValue(8),
@@ -107,6 +108,9 @@ describe('TreasuryProposalDetailPage (/treasury/[id])', () => {
     vi.clearAllMocks()
     mockIsMember.mockResolvedValue(true)
     mockHasVoted.mockResolvedValue(false)
+    mockIsPaused.mockResolvedValue(false)
+    mockGetTreasuryBalance.mockResolvedValue(BigInt(100_0000000))
+    mockGetLoanPolicy.mockResolvedValue({})
     mockGetDocument.mockResolvedValue(null)
   })
 
@@ -191,7 +195,9 @@ describe('TreasuryProposalDetailPage (/treasury/[id])', () => {
 
       renderWithProviders(<TreasuryProposalDetailPage />)
 
-      fireEvent.click(await screen.findByRole('button', { name: /^Execute$/ }))
+      const execute = await screen.findByRole('button', { name: /^Execute$/ })
+      await waitFor(() => expect(execute).toBeEnabled())
+      fireEvent.click(execute)
 
       await waitFor(() => expect(mockExecuteTreasury).toHaveBeenCalledWith(42))
     })
@@ -201,10 +207,11 @@ describe('TreasuryProposalDetailPage (/treasury/[id])', () => {
       mockExecuteTreasury.mockResolvedValue({ hash: 'tx-exec', returnValue: null })
 
       renderWithProviders(<TreasuryProposalDetailPage />)
-      await screen.findByRole('button', { name: /^Execute$/ })
+      const execute = await screen.findByRole('button', { name: /^Execute$/ })
+      await waitFor(() => expect(execute).toBeEnabled())
       const before = mockGetTreasuryProposal.mock.calls.length
 
-      fireEvent.click(screen.getByRole('button', { name: /^Execute$/ }))
+      fireEvent.click(execute)
 
       await waitFor(() => expect(mockGetTreasuryProposal.mock.calls.length).toBeGreaterThan(before))
     })
@@ -217,12 +224,15 @@ describe('TreasuryProposalDetailPage (/treasury/[id])', () => {
         )
       )
       renderWithProviders(<TreasuryProposalDetailPage />)
-      fireEvent.click(await screen.findByRole('button', { name: /^Execute$/ }))
+      const execute = await screen.findByRole('button', { name: /^Execute$/ })
+      await waitFor(() => expect(execute).toBeEnabled())
+      fireEvent.click(execute)
 
       await waitFor(() =>
         expect(mockAnnounce).toHaveBeenCalledWith(
           expect.stringContaining('treasury balance is too low'),
-          'assertive'
+          'assertive',
+          expect.any(String)
         )
       )
       // The action stays available so the member can retry after a top-up.
@@ -255,7 +265,7 @@ describe('TreasuryProposalDetailPage (/treasury/[id])', () => {
       renderWithProviders(<TreasuryProposalDetailPage />)
 
       expect(await screen.findByRole('button', { name: /^Execute$/ })).toBeDisabled()
-      expect(screen.getByText(/DAO is paused/i)).toBeInTheDocument()
+      expect(await screen.findByText(/DAO is paused/i)).toBeInTheDocument()
     })
 
     it('disables Execute with a reason when the treasury cannot cover the withdrawal', async () => {
@@ -265,7 +275,9 @@ describe('TreasuryProposalDetailPage (/treasury/[id])', () => {
       renderWithProviders(<TreasuryProposalDetailPage />)
 
       expect(await screen.findByRole('button', { name: /^Execute$/ })).toBeDisabled()
-      expect(screen.getByText(/Treasury balance is too low/i)).toBeInTheDocument()
+      expect(
+        await screen.findByText(/Treasury balance is below the requested amount/i)
+      ).toBeInTheDocument()
     })
   })
 
@@ -284,6 +296,8 @@ describe('TreasuryProposalDetailPage (/treasury/[id])', () => {
     }
 
     it('offers Cancel Proposal to the proposer during editing and calls cancel_treasury_proposal', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      mockCancelTreasuryProposal.mockResolvedValue({ hash: 'tx-cancel', returnValue: null })
       mockGetTreasuryProposal.mockResolvedValue(editable)
       renderWithProviders(<TreasuryProposalDetailPage />)
 
@@ -339,6 +353,20 @@ describe('TreasuryProposalDetailPage (/treasury/[id])', () => {
 
     beforeEach(() => {
       localStorage.clear()
+      vi.stubGlobal('crypto', webcrypto)
+      vi.stubGlobal(
+        'URL',
+        class extends URL {
+          static createObjectURL = vi
+            .fn<(blob: Blob) => string>()
+            .mockReturnValue('blob:salt-backup')
+          static revokeObjectURL = vi.fn()
+        }
+      )
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
     })
 
     // #519: the commit transaction must not be sendable until the salt backup
@@ -362,7 +390,7 @@ describe('TreasuryProposalDetailPage (/treasury/[id])', () => {
       await waitFor(() =>
         expect(screen.getByRole('button', { name: /Step 2: Commit Vote/i })).toBeEnabled()
       )
-      expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+      expect(createObjectURL).toHaveBeenCalledTimes(1)
     })
 
     // #518: a member whose local salt is missing must still be able to import
@@ -413,6 +441,62 @@ describe('TreasuryProposalDetailPage (/treasury/[id])', () => {
       })
       expect(screen.queryByRole('button', { name: /Reveal FOR/i })).not.toBeInTheDocument()
     })
+
+    it('backs up the exact salt used to compute the on-chain commitment and stores it after generating it once', async () => {
+      mockGetTreasuryProposal.mockResolvedValue(privateProposal)
+
+      const randomBytes = vi.spyOn(crypto, 'getRandomValues')
+      const generateCommitmentSpy = vi.spyOn(utils, 'generateCommitment')
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+      const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:salt-backup')
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+
+      renderWithProviders(<TreasuryProposalDetailPage />)
+
+      fireEvent.click(await screen.findByRole('button', { name: /Commit FOR/i }))
+      fireEvent.click(await screen.findByRole('button', { name: /Step 1: Download salt backup/i }))
+      const commitButton = screen.getByRole('button', { name: /Step 2: Commit Vote/i })
+      await waitFor(() => expect(commitButton).toBeEnabled())
+      fireEvent.click(commitButton)
+
+      await waitFor(() => {
+        expect(mockCommitTreasuryVote).toHaveBeenCalledTimes(1)
+      })
+
+      expect(generateCommitmentSpy).toHaveBeenCalledTimes(1)
+      expect(randomBytes).toHaveBeenCalledTimes(1)
+      expect(createObjectURL).toHaveBeenCalledOnce()
+
+      const [calledProposalId, committedHash] = mockCommitTreasuryVote.mock.calls[0] as [
+        number,
+        Uint8Array,
+      ]
+      expect(calledProposalId).toBe(42)
+
+      const [[backup]] = createObjectURL.mock.calls
+      if (!(backup instanceof Blob)) throw new Error('Expected a vote salt backup file')
+      const backupJson = JSON.parse(await backup.text()) as {
+        proposalId: number
+        address: string
+        salt: string
+      }
+      expect(backupJson.proposalId).toBe(42)
+      expect(backupJson.address).toBe('GALICE')
+
+      const backedUpSalt = new Uint8Array(
+        (backupJson.salt.match(/.{1,2}/g) || []).map((byte) => parseInt(byte, 16))
+      )
+      expect(backedUpSalt).toHaveLength(32)
+      expect(utils.loadCommitSalt(42)).toEqual(backedUpSalt)
+
+      const preimage = new Uint8Array(33)
+      preimage[0] = 1 // FOR
+      preimage.set(backedUpSalt, 1)
+      const expectedCommitment = new Uint8Array(await crypto.subtle.digest('SHA-256', preimage))
+
+      expect(Array.from(committedHash)).toEqual(Array.from(expectedCommitment))
+    })
   })
 
   describe('attached document gateway link (#563)', () => {
@@ -437,64 +521,6 @@ describe('TreasuryProposalDetailPage (/treasury/[id])', () => {
       expect(viewLink).not.toBeNull()
       expect(viewLink).toHaveAttribute('href', `https://a.example/ipfs/${testCid}`)
       expect(viewLink?.getAttribute('href')).toMatch(/^https:\/\/a\.example\/ipfs\//)
-    it('backs up the exact salt used to compute the on-chain commitment and calls generateCommitment once', async () => {
-      mockGetTreasuryProposal.mockResolvedValue(privateProposal)
-
-      const generateCommitmentSpy = vi.spyOn(utils, 'generateCommitment')
-      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-
-      let capturedBlob: Blob | null = null
-      const origCreateObjectURL = URL.createObjectURL
-      const origRevokeObjectURL = URL.revokeObjectURL
-      URL.createObjectURL = vi.fn((blob: Blob) => {
-        capturedBlob = blob
-        return 'blob:salt-backup'
-      })
-      URL.revokeObjectURL = vi.fn()
-
-      try {
-        renderWithProviders(<TreasuryProposalDetailPage />)
-
-        fireEvent.click(await screen.findByRole('button', { name: /Commit FOR/i }))
-        fireEvent.click(await screen.findByRole('button', { name: /Step 1: Download salt backup/i }))
-        fireEvent.click(await screen.findByRole('button', { name: /Step 2: Commit Vote/i }))
-
-        await waitFor(() => {
-          expect(mockCommitTreasuryVote).toHaveBeenCalledTimes(1)
-        })
-
-        expect(generateCommitmentSpy).toHaveBeenCalledTimes(1)
-        expect(capturedBlob).not.toBeNull()
-
-        const [calledProposalId, committedHash] = mockCommitTreasuryVote.mock.calls[0] as [
-          number,
-          Uint8Array,
-        ]
-        expect(calledProposalId).toBe(42)
-
-        const backupJson = JSON.parse(await capturedBlob!.text()) as {
-          proposalId: number
-          address: string
-          salt: string
-        }
-        expect(backupJson.proposalId).toBe(42)
-        expect(backupJson.address).toBe('GALICE')
-
-        const backedUpSalt = new Uint8Array(
-          (backupJson.salt.match(/.{1,2}/g) || []).map((byte) => parseInt(byte, 16)),
-        )
-        expect(backedUpSalt).toHaveLength(32)
-
-        const preimage = new Uint8Array(33)
-        preimage[0] = 1 // FOR
-        preimage.set(backedUpSalt, 1)
-        const expectedCommitment = new Uint8Array(await crypto.subtle.digest('SHA-256', preimage))
-
-        expect(Array.from(committedHash)).toEqual(Array.from(expectedCommitment))
-      } finally {
-        URL.createObjectURL = origCreateObjectURL
-        URL.revokeObjectURL = origRevokeObjectURL
-      }
     })
   })
 })

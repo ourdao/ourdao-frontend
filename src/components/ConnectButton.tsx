@@ -5,8 +5,10 @@
  * a plain <ConnectButton /> and a <ConnectButton.Custom> render-prop variant
  * for pages that need custom layout around the connect/account state.
  */
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Check, Copy } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { announce } from '@/lib/announce'
 import { useWallet } from '@/lib/wallet'
 import { mapWalletKitError } from '@/lib/wallet-errors'
 import { formatStellarAddress } from '@/lib/stellar'
@@ -19,6 +21,42 @@ interface CustomRenderProps {
   openAccountModal: () => void
   mounted: boolean
   authenticationStatus: 'authenticated' | 'unauthenticated'
+}
+
+function CopyWalletAddress({ address }: { address: string }) {
+  const [copyCount, setCopyCount] = useState(0)
+  const copied = copyCount > 0
+
+  useEffect(() => {
+    if (!copyCount) return
+    const timeout = setTimeout(() => setCopyCount(0), 1500)
+    return () => clearTimeout(timeout)
+  }, [copyCount])
+
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(address)
+      setCopyCount((count) => count + 1)
+      announce('Wallet address copied')
+    } catch {
+      toast.error('Could not copy wallet address')
+    }
+  }
+
+  const Icon = copied ? Check : Copy
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      onClick={copyAddress}
+      className="shrink-0"
+      aria-label="Copy wallet address"
+      title={copied ? 'Address copied' : 'Copy wallet address'}
+    >
+      <Icon aria-hidden="true" />
+    </Button>
+  )
 }
 
 function ConnectButton() {
@@ -48,9 +86,12 @@ function ConnectButton() {
 
   if (isConnected && address) {
     return (
-      <Button variant="outline" onClick={disconnect} title={address}>
-        {formatStellarAddress(address)}
-      </Button>
+      <div className="flex items-center gap-1">
+        <Button type="button" variant="outline" onClick={disconnect} title={address}>
+          {formatStellarAddress(address)}
+        </Button>
+        <CopyWalletAddress key={address} address={address} />
+      </div>
     )
   }
   return (

@@ -23,12 +23,14 @@ import {
 import { PageHeader } from '@/components/PageHeader'
 import { AddressLink } from '@/components/AddressLink'
 import { ProposalTimeline } from '@/components/ProposalTimeline'
+import { useNow } from '@/hooks/useNow'
+import { queryKeys } from '@/lib/query-keys'
 import {
   useUserData,
   useTreasuryProposal,
   useTreasuryVoting,
   useExecuteTreasuryProposal,
-  useCancelProposal,
+  useCancelTreasuryProposal,
   useCommitVote,
   useRevealVote,
   useProposalDocument,
@@ -43,7 +45,12 @@ import {
   parseSaltBackup,
   formatToken,
 } from '@/lib/utils'
-import { PROPOSAL_STATUS_LABELS, PROPOSAL_STATUS_AWAITING_FUNDS, IPFS_GATEWAY } from '@/constants'
+import {
+  GOVERNANCE_PERIOD_FALLBACKS,
+  IPFS_GATEWAY,
+  PROPOSAL_STATUS_AWAITING_FUNDS,
+  PROPOSAL_STATUS_LABELS,
+} from '@/constants'
 import toast from 'react-hot-toast'
 
 /** File picker for a salt backup. Shared by both places a salt can be imported. */
@@ -93,7 +100,7 @@ export default function TreasuryProposalDetailPage() {
   const { proposal, isLoading, isError, hasVoted, refetch } = useTreasuryProposal(proposalId)
   const { voteOnTreasury, isPending: isVoting } = useTreasuryVoting()
   const { executeTreasuryProposal, isPending: isExecuting } = useExecuteTreasuryProposal()
-  const { cancelTreasuryProposal, isPending: isCancelling } = useCancelProposal()
+  const { cancelTreasuryProposal, isPending: isCancelling } = useCancelTreasuryProposal()
   const { commitVote, isPending: isCommitting } = useCommitVote()
   const { revealVote, isPending: isRevealing } = useRevealVote()
   const { isPaused, treasuryBalance, refetch: refetchStats } = useDAOStats()

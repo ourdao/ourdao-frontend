@@ -154,7 +154,7 @@ describe('wallet-errors shared mapping (#823)', () => {
     mockWalletAddress = 'GABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVW'
 
     const { unmount } = render(<ConnectButton />)
-    const disconnectBtn = screen.getByRole('button')
+    const disconnectBtn = screen.getByTitle(mockWalletAddress!)
     await user.click(disconnectBtn)
     expect(mockDisconnect).toHaveBeenCalledTimes(1)
     unmount()

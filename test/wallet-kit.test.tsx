@@ -6,9 +6,10 @@
  * Freighter's default path is untouched.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import * as freighter from '@stellar/freighter-api'
+import { ConnectButton } from '@/components/ConnectButton'
 import { WalletProvider, useWallet } from '@/lib/wallet'
 import { MessageSigningUnsupportedError, type WalletAdapter } from '@/lib/wallet-adapter'
 
@@ -29,7 +30,10 @@ vi.mock('@stellar/freighter-api', () => ({
   }),
 }))
 
-vi.mock('@/lib/stellar', () => ({ NETWORK_PASSPHRASE: 'Test SDF Network ; September 2015' }))
+vi.mock('@/lib/stellar', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/stellar')>()),
+  NETWORK_PASSPHRASE: 'Test SDF Network ; September 2015',
+}))
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }))
 
 type Wallet = ReturnType<typeof useWallet>
@@ -46,17 +50,17 @@ function fakeKit(overrides: Partial<WalletAdapter> = {}): WalletAdapter {
   }
 }
 
-function mount(kitAdapter: WalletAdapter) {
+function mount(kitAdapter: WalletAdapter, client = new QueryClient()) {
   const ref: { current: Wallet | null } = { current: null }
   function Probe() {
     ref.current = useWallet()
     return null
   }
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
       <WalletProvider kitAdapter={kitAdapter}>
         <Probe />
+        <ConnectButton />
       </WalletProvider>
     </QueryClientProvider>
   )
@@ -98,6 +102,52 @@ describe('connectWithKit', () => {
     await expect(w(ref).signXDR('XDR')).resolves.toBe('KIT_SIGNED')
     expect(kit.signTransaction).toHaveBeenCalledWith('XDR', KIT_ADDRESS)
     expect(freighter.signTransaction).not.toHaveBeenCalled()
+  })
+
+  it('updates the connected button, cached queries, and signer on a Kit account event', async () => {
+    const switchedAddress = 'GNEWACCOUNTFOROURDAOMEMBER'
+    const unsubscribe = vi.fn()
+    const subscribeAddress = vi.fn<NonNullable<WalletAdapter['subscribeAddress']>>()
+    subscribeAddress.mockResolvedValue(unsubscribe)
+    const kit = fakeKit({ subscribeAddress })
+    const client = new QueryClient()
+    client.setQueryData(['userData', KIT_ADDRESS], { isMember: true })
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const ref = mount(kit, client)
+    await waitFor(() => expect(w(ref).isRestoring).toBe(false))
+    await act(() => w(ref).connectWithKit())
+    expect(screen.getByTitle(KIT_ADDRESS)).toBeInTheDocument()
+
+    const [[onAddress]] = subscribeAddress.mock.calls
+    act(() => onAddress(switchedAddress))
+
+    expect(screen.getByTitle(switchedAddress)).toBeInTheDocument()
+    expect(screen.queryByTitle(KIT_ADDRESS)).not.toBeInTheDocument()
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['userData'] })
+    expect(client.getQueryState(['userData', KIT_ADDRESS])?.isInvalidated).toBe(true)
+    await expect(w(ref).signXDR('XDR')).resolves.toBe('KIT_SIGNED')
+    expect(kit.signTransaction).toHaveBeenCalledWith('XDR', switchedAddress)
+
+    act(() => w(ref).disconnect())
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    act(() => onAddress(KIT_ADDRESS))
+    expect(w(ref).address).toBeNull()
+  })
+
+  it('refreshes the Kit address when returning to the tab even if network reporting fails', async () => {
+    const kit = fakeKit({
+      refreshAddress: vi.fn().mockResolvedValue('GSECOND'),
+      getNetwork: vi.fn().mockRejectedValue(new Error('unsupported')),
+    })
+    const ref = mount(kit)
+    await waitFor(() => expect(w(ref).isRestoring).toBe(false))
+    await act(() => w(ref).connectWithKit())
+
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+
+    expect(kit.refreshAddress).toHaveBeenCalledOnce()
+    expect(kit.getAddress).not.toHaveBeenCalled()
+    expect(w(ref).address).toBe('GSECOND')
   })
 
   it("does not start Freighter's change watcher for a kit wallet", async () => {

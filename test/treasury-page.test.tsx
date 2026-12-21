@@ -146,6 +146,14 @@ describe('TreasuryPage', () => {
     expect(await screen.findByText('50 OUSD')).toBeInTheDocument()
   })
 
+  it('displays pending yield at the same precision as interest history', async () => {
+    mockGetPendingYield.mockResolvedValue(BigInt(12345679))
+    renderWithProviders(<TreasuryPage />)
+
+    expect(await screen.findByText('1.2345 OUSD')).toBeInTheDocument()
+    expect(screen.queryByText('1.2345679 OUSD')).not.toBeInTheDocument()
+  })
+
   it('displays voting weight preview based on stake', async () => {
     renderWithProviders(<TreasuryPage />)
 

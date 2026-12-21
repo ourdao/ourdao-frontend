@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { KitEventType } from '@creit.tech/stellar-wallets-kit/types'
 import {
   createKitAdapter,
   MessageSigningUnsupportedError,
@@ -12,6 +13,11 @@ function fakeKit(overrides: Partial<WalletKit> = {}): WalletKit {
   return {
     authModal: vi.fn().mockResolvedValue({ address: 'GADDR' }),
     getAddress: vi.fn().mockResolvedValue({ address: 'GADDR' }),
+    selectedModule: {
+      productId: 'varial',
+      getAddress: vi.fn().mockResolvedValue({ address: 'GNEWADDR' }),
+    },
+    on: vi.fn(() => () => {}),
     signTransaction: vi.fn().mockResolvedValue({ signedTxXdr: 'SIGNED' }),
     signMessage: vi.fn().mockResolvedValue({ signedMessage: 'SIG' }),
     getNetwork: vi.fn().mockResolvedValue({ network: 'TESTNET', networkPassphrase: PASSPHRASE }),
@@ -60,6 +66,35 @@ describe('createKitAdapter', () => {
   it('returns null from getAddress even if the kit fails to load', async () => {
     const adapter = createKitAdapter(() => Promise.reject(new Error('no window')), PASSPHRASE)
     expect(await adapter.getAddress()).toBeNull()
+  })
+
+  it('refreshes the selected wallet directly and forwards Kit address events', async () => {
+    const unsubscribe = vi.fn()
+    const on = vi.fn<WalletKit['on']>().mockReturnValue(unsubscribe)
+    const kit = fakeKit({ on })
+    const adapter = adapterFor(kit)
+    const onAddress = vi.fn()
+
+    expect(await adapter.subscribeAddress?.(onAddress)).toBe(unsubscribe)
+    const [[eventType, listener]] = on.mock.calls
+    expect(eventType).toBe(KitEventType.STATE_UPDATED)
+    listener({
+      eventType,
+      payload: { address: 'GNEWADDR', networkPassphrase: PASSPHRASE },
+    })
+    expect(onAddress).toHaveBeenCalledWith('GNEWADDR')
+
+    expect(await adapter.refreshAddress?.()).toBe('GNEWADDR')
+    expect(kit.selectedModule.getAddress).toHaveBeenCalledWith({ skipRequestAccess: true })
+    expect(kit.getAddress).not.toHaveBeenCalled()
+  })
+
+  it('does not open an interactive wallet prompt during background account refresh', async () => {
+    const selectedModule = { productId: 'albedo', getAddress: vi.fn() }
+    const adapter = adapterFor(fakeKit({ selectedModule }))
+
+    expect(await adapter.refreshAddress?.()).toBeNull()
+    expect(selectedModule.getAddress).not.toHaveBeenCalled()
   })
 
   it('signs transactions on the configured network for the given address', async () => {

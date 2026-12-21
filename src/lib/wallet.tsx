@@ -280,8 +280,8 @@ export function WalletProvider({
   //      in-app address state and invalidate all wallet-scoped React Query
   //      caches so no previous account's data lingers.
   //   3. Tab visibility (issue #218) — pause watcher when tab is hidden, resume on visibility.
-  //   4. Kit wallet re-check (issue #475) — Kit wallets also need to be polled for
-  //      account/network changes so switching inside xBull/LOBSTR/Albedo is detected.
+  //   4. Kit wallet changes — subscribe to Kit updates and refresh the selected
+  //      wallet for modules that do not publish account changes.
   useEffect(() => {
     if (!isConnected) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- resetting derived wallet state on disconnect is a legitimate sync pattern
@@ -289,93 +289,86 @@ export function WalletProvider({
       setWalletNetwork(null)
       return
     }
-    // For Kit wallets, poll the kit adapter itself instead of Freighter's watcher
-    if (usingKit) {
-      let isPaused = typeof document !== 'undefined' && document.hidden
-      let intervalId: NodeJS.Timeout | null = null
+    const syncAddress = (nextAddress: string | null | undefined) => {
+      if (!addressRef.current || !nextAddress || nextAddress === addressRef.current) return
+      addressRef.current = nextAddress
+      setAddress(nextAddress)
+      for (const queryKey of allWalletScopedQueryKeys()) {
+        void queryClient.invalidateQueries({ queryKey })
+      }
+    }
 
-      const startPoll = () => {
-        if (intervalId) return
-        intervalId = setInterval(async () => {
-          try {
-            // Poll for network changes
-            const net = await kit.getNetwork()
-            const nextPassphrase = net.networkPassphrase || null
+    if (usingKit) {
+      let active = true
+      let refreshing = false
+      let addressRevision = 0
+      let unsubscribe: (() => void) | undefined
+      let intervalId: ReturnType<typeof setInterval> | undefined
+      const isActiveSession = () => active && usingKitRef.current
+
+      void kit
+        .subscribeAddress?.((nextAddress) => {
+          if (!isActiveSession()) return
+          if (nextAddress !== addressRef.current) addressRevision++
+          syncAddress(nextAddress)
+        })
+        .then((dispose) => {
+          if (isActiveSession()) unsubscribe = dispose
+          else dispose()
+        })
+        .catch(() => {
+          // Some wallets only report changes when their address is read.
+        })
+
+      const refresh = async () => {
+        if (!isActiveSession() || refreshing) return
+        refreshing = true
+        const revision = addressRevision
+        await Promise.allSettled([
+          (kit.refreshAddress?.() ?? kit.getAddress()).then((nextAddress) => {
+            if (isActiveSession() && revision === addressRevision) syncAddress(nextAddress)
+          }),
+          kit.getNetwork().then(({ network, networkPassphrase }) => {
+            if (!isActiveSession()) return
+            const nextPassphrase = networkPassphrase || null
             if (nextPassphrase !== walletNetworkPassphraseRef.current) {
               walletNetworkPassphraseRef.current = nextPassphrase
               setWalletNetworkPassphrase(nextPassphrase)
             }
-
-            const nextNetwork = net.network || null
+            const nextNetwork = network || null
             if (nextNetwork !== walletNetworkRef.current) {
               walletNetworkRef.current = nextNetwork
               setWalletNetwork(nextNetwork)
             }
-
-            // Poll for address changes
-            const newAddr = await kit.getAddress()
-            if (newAddr && newAddr !== addressRef.current) {
-              addressRef.current = newAddr
-              setAddress(newAddr)
-              for (const queryKey of allWalletScopedQueryKeys()) {
-                queryClient.invalidateQueries({ queryKey })
-              }
-            }
-          } catch {
-            /* ignore poll errors */
-          }
-        }, WALLET_WATCH_INTERVAL_MS)
+          }),
+        ])
+        refreshing = false
       }
 
       const stopPoll = () => {
-        if (intervalId) {
-          clearInterval(intervalId)
-          intervalId = null
-        }
+        clearInterval(intervalId)
+        intervalId = undefined
       }
 
-      if (!isPaused) {
-        startPoll()
+      const startPoll = () => {
+        if (intervalId === undefined) intervalId = setInterval(refresh, WALLET_WATCH_INTERVAL_MS)
       }
 
-      const handleVisibilityChange = async () => {
-        if (typeof document === 'undefined') return
+      const handleVisibilityChange = () => {
         if (document.hidden) {
-          isPaused = true
           stopPoll()
         } else {
-          isPaused = false
-          // Resume & immediate check on visibility
-          try {
-            const currentAddr = await kit.getAddress()
-            if (currentAddr && currentAddr !== addressRef.current) {
-              addressRef.current = currentAddr
-              setAddress(currentAddr)
-              for (const queryKey of allWalletScopedQueryKeys()) {
-                queryClient.invalidateQueries({ queryKey })
-              }
-            }
-            const net = await kit.getNetwork()
-            const nextPass = net.networkPassphrase || null
-            if (nextPass !== walletNetworkPassphraseRef.current) {
-              walletNetworkPassphraseRef.current = nextPass
-              setWalletNetworkPassphrase(nextPass)
-            }
-            const nextNet = net.network || null
-            if (nextNet !== walletNetworkRef.current) {
-              walletNetworkRef.current = nextNet
-              setWalletNetwork(nextNet)
-            }
-          } catch {
-            /* ignore */
-          }
+          void refresh()
           startPoll()
         }
       }
 
+      if (!document.hidden) startPoll()
       document.addEventListener('visibilitychange', handleVisibilityChange)
 
       return () => {
+        active = false
+        unsubscribe?.()
         document.removeEventListener('visibilitychange', handleVisibilityChange)
         stopPoll()
       }
@@ -403,15 +396,7 @@ export function WalletProvider({
           setWalletNetwork(nextNetwork)
         }
 
-        // --- account switch tracking ---
-        const newAddr = params.address
-        if (newAddr && newAddr !== addressRef.current) {
-          addressRef.current = newAddr
-          setAddress(newAddr)
-          for (const queryKey of allWalletScopedQueryKeys()) {
-            queryClient.invalidateQueries({ queryKey })
-          }
-        }
+        syncAddress(params.address)
       })
     }
 
@@ -436,13 +421,7 @@ export function WalletProvider({
         // Resume & immediate check on visibility
         try {
           const { address: currentAddr } = readAddress(await getAddress())
-          if (currentAddr && currentAddr !== addressRef.current) {
-            addressRef.current = currentAddr
-            setAddress(currentAddr)
-            for (const queryKey of allWalletScopedQueryKeys()) {
-              queryClient.invalidateQueries({ queryKey })
-            }
-          }
+          syncAddress(currentAddr)
           const net = await getNetwork()
           if (!net.error) {
             const nextPass = net.networkPassphrase || null

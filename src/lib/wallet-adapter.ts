@@ -1,4 +1,9 @@
-import type { Networks } from '@creit.tech/stellar-wallets-kit/types'
+import {
+  KitEventType,
+  type KitEventStateUpdated,
+  type ModuleInterface,
+  type Networks,
+} from '@creit.tech/stellar-wallets-kit/types'
 
 /**
  * Wallet access behind a small interface so the app is not tied to one wallet
@@ -11,6 +16,10 @@ export interface WalletAdapter {
   connect(): Promise<string>
   /** Restores a previously authorised session without a popup, or null. */
   getAddress(): Promise<string | null>
+  /** Reads the selected wallet's current account instead of the SDK cache. */
+  refreshAddress?(): Promise<string | null>
+  /** Subscribes to account changes reported by the adapter. */
+  subscribeAddress?(onAddress: (address: string) => void): Promise<() => void>
   /** Signs a base64 transaction XDR and returns the signed XDR. */
   signTransaction(xdr: string, address: string): Promise<string>
   /** Signs an arbitrary message (backend auth). Throws if the wallet cannot. */
@@ -31,6 +40,8 @@ export class MessageSigningUnsupportedError extends Error {
 export interface WalletKit {
   authModal(): Promise<{ address: string }>
   getAddress(): Promise<{ address: string }>
+  readonly selectedModule: Pick<ModuleInterface, 'productId' | 'getAddress'>
+  on(type: KitEventType.STATE_UPDATED, listener: (event: KitEventStateUpdated) => void): () => void
   signTransaction(
     xdr: string,
     opts?: { networkPassphrase?: string; address?: string }
@@ -53,6 +64,18 @@ export function toError(err: unknown): Error {
 
 // Kit/wallet error text for a module that has no signMessage implementation.
 const UNSUPPORTED = /not (yet )?(supported|implemented)|unsupported/i
+
+// These modules can read the active account without initiating authorization.
+// Other modules can open a popup or a hardware connection on getAddress().
+const PASSIVE_ADDRESS_MODULES = new Set([
+  'varial',
+  'scopuly',
+  'cactuslink',
+  'hana',
+  'klever',
+  'lobstr',
+  'onekey',
+])
 
 export function createKitAdapter(
   loadKit: () => Promise<WalletKit>,
@@ -80,6 +103,19 @@ export function createKitAdapter(
         return null
       }
     },
+    async refreshAddress() {
+      return call(async ({ selectedModule }) => {
+        if (!PASSIVE_ADDRESS_MODULES.has(selectedModule.productId)) return null
+        const { address } = await selectedModule.getAddress({ skipRequestAccess: true })
+        return address || null
+      })
+    },
+    subscribeAddress: (onAddress) =>
+      call(async (k) =>
+        k.on(KitEventType.STATE_UPDATED, ({ payload }) => {
+          if (payload.address) onAddress(payload.address)
+        })
+      ),
     async signTransaction(xdr, address) {
       const { signedTxXdr } = await call((k) =>
         k.signTransaction(xdr, { networkPassphrase, address })

@@ -18,6 +18,13 @@ const kit = vi.hoisted(() => {
       async getAddress() {
         return { address: 'GADDR' }
       },
+      selectedModule: {
+        productId: 'varial',
+        async getAddress() {
+          return { address: 'GADDR' }
+        },
+      },
+      on: vi.fn(() => () => {}),
       async getNetwork() {
         state.calls.push(`getNetwork:${state.active}`)
         return { network: 'TESTNET', networkPassphrase: 'p' }

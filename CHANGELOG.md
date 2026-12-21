@@ -21,12 +21,17 @@ report can name the entry below it came from. See
 
 ### Fixed
 
+- Treasury pending yield uses the same display precision as interest history (#763).
+- Switching accounts in a Wallets Kit extension updates the connected address and refreshes wallet-scoped data (#764).
+
 - The wallet button shows that it is restoring the session until the network badge can reflect the settled connection state (#767).
 - Dismissing a toast clears its matching screen-reader announcement (#768).
 - Invalid loan requests and treasury proposals focus a linked error summary (#770).
 - CSP violations can be reported to `/api/csp-report`, wallet extension bridges remain usable in browsers that classify injected code by extension scheme, the current CSP behavior is documented, and loan requests are blocked when the contract's own terms quote rejects the amount (#721, #720, #719, #718).
 
 ### Added
+
+- Copy the full connected wallet address from the wallet button (#765).
 
 - A **Fund now** (loan) / **Execute** (treasury withdrawal) action on proposals that passed their vote while the treasury was short, so any member can complete them once the treasury is topped up; contract failures such as `InsufficientTreasury` are shown in plain language (#540).
 - A test guard that fails when a DOM-touching test file lands without `// @vitest-environment jsdom` (#539).
