@@ -45,6 +45,41 @@ function toNotification(n: BackendNotification): NotificationData {
   }
 }
 
+export type NotificationListFilter = 'all' | 'unread'
+
+/**
+ * Pure filter for the NotificationCenter list — no React, no fetch (#777).
+ * Kept here (not in the component) so unit tests cover it without rendering.
+ */
+export function filterNotifications(
+  notifications: readonly NotificationData[],
+  filter: NotificationListFilter
+): NotificationData[] {
+  if (filter === 'all') return [...notifications]
+  return notifications.filter((n) => !n.read)
+}
+
+/**
+ * Pure sort: newest first. Ties break by id so the order is stable (#777).
+ */
+export function sortNotifications(
+  notifications: readonly NotificationData[]
+): NotificationData[] {
+  return [...notifications].sort((a, b) => {
+    const byTime = b.timestamp.getTime() - a.timestamp.getTime()
+    if (byTime !== 0) return byTime
+    return a.id.localeCompare(b.id)
+  })
+}
+
+/** Filter then sort — the list NotificationCenter should render (#777). */
+export function selectVisibleNotifications(
+  notifications: readonly NotificationData[],
+  filter: NotificationListFilter
+): NotificationData[] {
+  return sortNotifications(filterNotifications(notifications, filter))
+}
+
 /**
  * Client-side read/removed state, keyed by the address that owns it.
  *

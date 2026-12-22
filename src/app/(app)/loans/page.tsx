@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useCallback } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'
@@ -29,11 +30,13 @@ import { useAnnounceLoad } from '@/lib/useAnnounceLoad'
 import { useNow } from '@/hooks/useNow'
 import { formatToken, formatDate, calculatePercentage } from '@/lib/utils'
 import { AddressLink } from '@/components/AddressLink'
-import { PROPOSAL_STATUS_LABELS } from '@/constants'
+import { PROPOSAL_STATUS_LABELS, QUERY_STALE_TIME_MS } from '@/constants'
 import { filterLoanProposals, type LoanStatusFilter } from '@/lib/loan-filters'
 import { PageHeader } from '@/components/PageHeader'
 import type { UserData } from '@/types/dao'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
+import { daoRead } from '@/lib/dao-client'
+import { queryKeys } from '@/lib/query-keys'
 
 function getStatusIcon(status: number) {
   switch (status) {
@@ -76,6 +79,7 @@ function LoanProposalCard({
   isExpiring,
   onVote,
   onExpire,
+  onPrefetch,
 }: {
   proposal: UILoanProposal
   now: number | null
@@ -85,6 +89,7 @@ function LoanProposalCard({
   isExpiring: boolean
   onVote: (proposalId: number, support: boolean) => Promise<unknown>
   onExpire: (proposalId: number) => Promise<unknown>
+  onPrefetch: (proposalId: number) => void
 }) {
   // Only worth a contract read while the proposal can still be voted on.
   const { hasVoted, refetch: refetchHasVoted } = useHasVoted(
@@ -117,7 +122,11 @@ function LoanProposalCard({
   }
 
   return (
-    <Card className="transition-shadow hover:shadow-lg">
+    <Card
+      className="transition-shadow hover:shadow-lg"
+      onMouseEnter={() => onPrefetch(proposal.id)}
+      onFocus={() => onPrefetch(proposal.id)}
+    >
       <CardHeader>
         <div className="flex items-start justify-between">
           <div className="flex items-start space-x-3">
@@ -271,6 +280,21 @@ export default function LoansPage() {
     useLoanProposals()
   useAnnounceLoad('Loan proposals', isLoading, isError)
   const now = useNow()
+  const queryClient = useQueryClient()
+
+  // Warm the detail-page cache on hover/focus so navigating doesn't flash a
+  // loading skeleton (#774). Same query key + fetch as useLoanProposal.
+  const prefetchLoanProposal = useCallback(
+    (id: number) => {
+      if (!Number.isFinite(id) || id < 0) return
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.loanProposal(id),
+        queryFn: () => daoRead.getLoanProposal(id),
+        staleTime: QUERY_STALE_TIME_MS,
+      })
+    },
+    [queryClient]
+  )
 
   const [filters, setFilters] = useState<{ status: LoanStatusFilter; search: string }>({
     status: 'all',
@@ -482,6 +506,7 @@ export default function LoansPage() {
                   isExpiring={isExpiring}
                   onVote={handleVote}
                   onExpire={handleExpire}
+                  onPrefetch={prefetchLoanProposal}
                 />
               )}
             />
